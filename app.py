@@ -65,7 +65,7 @@ with tab_register:
 
 with tab_search:
     st.markdown("<div class='eyebrow'>Visual matching</div>", unsafe_allow_html=True)
-    left, right = st.columns([1, 1.7], gap="large")
+    left, middle, right = st.columns([1, 1, 1.45], gap="large")
     with left:
         st.subheader("Find an existing design")
         st.markdown("<div class='section-note'>Set your filters, upload a product image, and compare the strongest matches.</div>", unsafe_allow_html=True)
@@ -85,11 +85,16 @@ with tab_search:
         query = st.file_uploader("New product image", type=["jpg", "jpeg", "png", "webp", "bmp"], key="query")
         search_clicked = st.button("Search", type="primary", use_container_width=True)
 
+    with middle:
+        st.subheader("Uploaded image")
+        if query:
+            st.image(query, use_container_width=True)
+            st.caption("Query image used for matching")
+        else:
+            st.info("Upload an image to preview it here.")
+
     with right:
         st.subheader("Search results")
-        if query:
-            st.markdown("**Uploaded image**")
-            st.image(query, width=240)
         if search_clicked:
             if not query:
                 st.warning("Upload a product image to search.")
