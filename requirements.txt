@@ -1,5 +1,7 @@
 streamlit>=1.36,<2
-opencv-contrib-python>=4.10,<5
+# Streamlit Cloud does not provide desktop GUI libraries used by OpenCV.
+# The headless contrib build still includes SIFT, ORB, and AKAZE.
+opencv-contrib-python-headless>=4.10,<5
 Pillow>=10,<12
 numpy>=1.26,<3
 pytest>=8,<9
