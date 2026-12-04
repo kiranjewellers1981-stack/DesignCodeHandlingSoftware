@@ -7,24 +7,33 @@ from core.preprocessing import load_image
 
 def register_image(db, design_code: str, category: str, data: bytes, storage: str = "data/images", algorithm: str = "SIFT"):
     digest = hashlib.sha256(data).hexdigest()
-    category_id = db.execute("INSERT OR IGNORE INTO categories(name) VALUES (?)", (category,)).lastrowid
-    if not category_id:
-        category_id = db.execute("SELECT id FROM categories WHERE name=?", (category,)).fetchone()[0]
-    design_id = db.execute("INSERT OR IGNORE INTO designs(design_code, category_id) VALUES (?, ?)", (design_code, category_id)).lastrowid
-    if not design_id:
-        design_id = db.execute("SELECT id FROM designs WHERE design_code=?", (design_code,)).fetchone()[0]
+    db.execute("INSERT OR IGNORE INTO categories(name) VALUES (?)", (category,))
+    category_id = db.execute("SELECT id FROM categories WHERE name=?", (category,)).fetchone()[0]
+    db.execute(
+        "INSERT OR IGNORE INTO designs(design_code, category_id) VALUES (?, ?)",
+        (design_code, category_id),
+    )
+    design_id = db.execute("SELECT id FROM designs WHERE design_code=?", (design_code,)).fetchone()[0]
     existing = db.execute("SELECT id FROM design_images WHERE image_hash=?", (digest,)).fetchone()
     if existing:
         return existing[0], False
     image, width, height = load_image(data)
-    keypoints, descriptors = extract(image, algorithm)
-    if descriptors is None or len(descriptors) == 0:
+    extracted = {}
+    for feature_algorithm in ("SIFT", "ORB", "AKAZE"):
+        keypoints, descriptors = extract(image, feature_algorithm)
+        if descriptors is not None and len(descriptors) > 0:
+            extracted[feature_algorithm] = (keypoints, descriptors)
+    if algorithm not in extracted:
         raise ValueError("The image has insufficient visual detail for indexing.")
     folder = Path(storage); folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{digest}.jpg"
     cv2.imwrite(str(path), image)
     image_id = db.execute("INSERT INTO design_images(design_id,image_path,image_hash,width,height) VALUES (?,?,?,?,?)", (design_id, str(path), digest, width, height)).lastrowid
-    db.execute("INSERT INTO image_features(image_id,algorithm,descriptor,feature_count) VALUES (?,?,?,?)", (image_id, algorithm, sqlite3_binary(descriptors), len(keypoints)))
+    for feature_algorithm, (keypoints, descriptors) in extracted.items():
+        db.execute(
+            "INSERT INTO image_features(image_id,algorithm,descriptor,feature_count) VALUES (?,?,?,?)",
+            (image_id, feature_algorithm, sqlite3_binary(descriptors), len(keypoints)),
+        )
     db.commit()
     return image_id, True
 

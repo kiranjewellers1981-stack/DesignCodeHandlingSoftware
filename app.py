@@ -1,4 +1,5 @@
 import html
+from pathlib import Path
 import streamlit as st
 from database.connection import connect
 from services.search_service import register_image, search
@@ -186,6 +187,13 @@ with tab_manage:
             edited_status = st.selectbox(
                 "Status", ["Active", "Inactive"], index=0 if selected_row["status"] == "active" else 1
             )
+            additional_images = st.file_uploader(
+                "Add more product images",
+                type=["jpg", "jpeg", "png", "webp", "bmp"],
+                accept_multiple_files=True,
+                key="additional_design_images",
+                help="Add front, side, angled, or different-background photos for this product.",
+            )
             save_changes = st.form_submit_button("Save changes", type="primary")
 
         if save_changes:
@@ -203,7 +211,18 @@ with tab_manage:
                     (code, category_id, edited_status.lower(), selected_id),
                 )
                 db.commit()
-                st.success("Design changes saved.")
+                added_count = 0
+                duplicate_count = 0
+                for image in additional_images:
+                    _, created = register_image(db, code, category_name, image.getvalue())
+                    if created:
+                        added_count += 1
+                    else:
+                        duplicate_count += 1
+                st.success(
+                    f"Design changes saved. Added {added_count} image(s)."
+                    + (f" Skipped {duplicate_count} duplicate(s)." if duplicate_count else "")
+                )
                 st.rerun()
             except Exception as exc:
                 db.rollback()
@@ -211,6 +230,74 @@ with tab_manage:
 
         if selected_row["image_path"]:
             st.image(selected_row["image_path"], width=280, caption=selected_row["design_code"])
+
+        image_rows = db.execute(
+            "SELECT id, image_path, created_at FROM design_images WHERE design_id = ? ORDER BY created_at DESC, id DESC",
+            (selected_id,),
+        ).fetchall()
+        st.divider()
+        st.markdown("#### Manage product images")
+        st.caption("Remove individual reference photos when they are outdated or incorrect.")
+        if image_rows:
+            image_ids_to_remove = st.multiselect(
+                "Images to remove",
+                [row["id"] for row in image_rows],
+                format_func=lambda image_id: next(
+                    f"Image {image_id} · {Path(row['image_path']).name}"
+                    for row in image_rows
+                    if row["id"] == image_id
+                ),
+                key="remove_design_images",
+            )
+            if st.button("Remove selected images", type="secondary", key="remove_selected_images"):
+                if not image_ids_to_remove:
+                    st.warning("Select at least one image to remove.")
+                else:
+                    placeholders = ",".join("?" for _ in image_ids_to_remove)
+                    paths = [
+                        row["image_path"] for row in image_rows if row["id"] in image_ids_to_remove
+                    ]
+                    db.execute(
+                        f"DELETE FROM design_images WHERE id IN ({placeholders}) AND design_id = ?",
+                        (*image_ids_to_remove, selected_id),
+                    )
+                    db.commit()
+                    for image_path in paths:
+                        try:
+                            Path(image_path).unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    st.success(f"Removed {len(image_ids_to_remove)} image(s).")
+                    st.rerun()
+        else:
+            st.info("This design has no reference images.")
+
+        st.divider()
+        st.markdown("#### Delete design")
+        st.caption("This permanently removes the design, its reference images, and indexed features.")
+        confirm_delete = st.checkbox(
+            f"I understand that '{selected_row['design_code']}' will be permanently deleted.",
+            key="confirm_delete_design",
+        )
+        if st.button("Delete design permanently", type="secondary", key="delete_design"):
+            if not confirm_delete:
+                st.warning("Confirm the deletion checkbox before continuing.")
+            else:
+                image_paths = [
+                    row["image_path"]
+                    for row in db.execute(
+                        "SELECT image_path FROM design_images WHERE design_id = ?", (selected_id,)
+                    ).fetchall()
+                ]
+                db.execute("DELETE FROM designs WHERE id = ?", (selected_id,))
+                db.commit()
+                for image_path in image_paths:
+                    try:
+                        Path(image_path).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                st.success("Design deleted permanently.")
+                st.rerun()
 
 with tab_dashboard:
     st.markdown("<div class='eyebrow'>Workspace overview</div>", unsafe_allow_html=True)
