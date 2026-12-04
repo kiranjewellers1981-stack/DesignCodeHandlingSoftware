@@ -33,17 +33,33 @@ def sqlite3_binary(value):
 
 def search(db, data: bytes, category: str | None = None, algorithm: str = "SIFT", limit: int = 5):
     query, _, _ = load_image(data)
-    _, query_desc = extract(query, algorithm)
+    query_keypoints, query_desc = extract(query, algorithm)
     if query_desc is None: return []
     rows = db.execute("SELECT d.design_code,c.name,i.image_path,f.descriptor FROM image_features f JOIN design_images i ON i.id=f.image_id JOIN designs d ON d.id=i.design_id JOIN categories c ON c.id=d.category_id WHERE f.algorithm=? AND d.status='active' AND (? IS NULL OR c.name=?)", (algorithm, category, category)).fetchall()
     matcher = cv2.BFMatcher(cv2.NORM_L2 if algorithm == "SIFT" else cv2.NORM_HAMMING)
     grouped = {}
     for row in rows:
-        desc = pickle.loads(row["descriptor"])
+        # Re-extract reference keypoints so geometric verification has the
+        # coordinates needed for a homography check. Stored descriptors are
+        # retained for compatibility with the existing database format.
+        reference = cv2.imread(str(row["image_path"]), cv2.IMREAD_GRAYSCALE)
+        if reference is None:
+            continue
+        reference_keypoints, reference_desc = extract(reference, algorithm)
+        if reference_desc is None:
+            continue
+        desc = reference_desc
         pairs = matcher.knnMatch(query_desc, desc, k=2)
-        good = [m for m,n in pairs if m.distance < 0.75*n.distance]
-        score = len(good) / max(len(query_desc), 1)
+        good = [m for m, n in pairs if m.distance < 0.75 * n.distance]
+        inliers = good
+        if len(good) >= 4:
+            query_points = np.float32([query_keypoints[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+            reference_points = np.float32([reference_keypoints[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+            _, homography_mask = cv2.findHomography(query_points, reference_points, cv2.RANSAC, 5.0)
+            if homography_mask is not None:
+                inliers = [match for match, valid in zip(good, homography_mask.ravel()) if valid]
+        score = len(inliers) / max(len(query_desc), 1)
         current = grouped.get(row["design_code"])
-        result = {"design_code": row["design_code"], "category": row["name"], "image_path": row["image_path"], "score": round(min(score * 100, 100), 2), "valid_matches": len(good)}
+        result = {"design_code": row["design_code"], "category": row["name"], "image_path": row["image_path"], "score": round(min(score * 100, 100), 2), "valid_matches": len(inliers)}
         if current is None or result["score"] > current["score"]: grouped[row["design_code"]] = result
     return sorted(grouped.values(), key=lambda x: x["score"], reverse=True)[:limit]
