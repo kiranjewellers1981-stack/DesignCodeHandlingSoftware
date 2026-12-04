@@ -1,7 +1,50 @@
+import hashlib
+from io import BytesIO
+
 import streamlit as st
+from PIL import Image
+from streamlit_cropper import st_cropper
+from core.photo_editor import edit_photo
 from database.connection import connect
 from manage_designs import render_manage_designs
 from services.search_service import register_image, search
+
+
+def select_query_source(source):
+    """Use the latest added photo, falling back if the current one is removed."""
+    other = "camera_query" if source == "query" else "query"
+    st.session_state["query_source"] = source if st.session_state.get(source) else other
+
+
+@st.dialog("Edit photo", width="large")
+def photo_editor_dialog():
+    st.caption("Rotate or zoom, then drag the crop box and its corners. Apply when ready.")
+    controls, workspace = st.columns([1, 3], gap="medium")
+    with controls:
+        rotation = st.selectbox("Rotate clockwise", [0, 90, 180, 270],
+                                format_func=lambda angle: f"{angle}°", key="dialog_rotation")
+        zoom = st.slider("Zoom", 1.0, 3.0, 1.0, 0.1, key="dialog_zoom",
+                         help="Zoom crops toward the center before selecting the crop area.")
+    prepared = edit_photo(st.session_state["edited_query"], rotation, zoom)
+    with Image.open(BytesIO(prepared)) as source:
+        photo = source.copy()
+    with workspace:
+        # Keep the initial handles inside the canvas rather than on its clipped edges.
+        inset_x = min(max(1, round(photo.width * 0.05)), (photo.width - 1) // 2)
+        inset_y = min(max(1, round(photo.height * 0.05)), (photo.height - 1) // 2)
+        cropped = st_cropper(photo, realtime_update=True, box_color="#ff4055", stroke_width=4,
+                             default_coords=(inset_x, photo.width - inset_x,
+                                             inset_y, photo.height - inset_y),
+                             key=f"crop_{st.session_state['editor_photo_id']}_{st.session_state['editor_generation']}_{rotation}_{zoom}")
+        if st.button("Apply changes", type="primary", use_container_width=True):
+            if cropped.width < 1 or cropped.height < 1:
+                st.error("Choose a crop with a nonzero width and height.")
+            else:
+                output = BytesIO()
+                cropped.save(output, format="PNG")
+                st.session_state["edited_query"] = output.getvalue()
+                st.rerun()
+
 
 st.set_page_config(page_title="Jewellery Design Finder", layout="wide")
 db = connect()
@@ -100,16 +143,47 @@ with tab_search:
                 format_func=lambda value: f"{value}% and above" if value else "Any score",
                 help="Only results at or above this retrieval score will be displayed.",
             )
-            query = st.file_uploader("New product image", type=["jpg", "jpeg", "png", "webp", "bmp"], key="query")
+            upload_col, camera_col = st.columns([2.5, 1], gap="small", vertical_alignment="bottom")
+            with upload_col:
+                uploaded_query = st.file_uploader(
+                    "New product image", type=["jpg", "jpeg", "png", "webp", "bmp"], key="query",
+                    on_change=select_query_source, args=("query",),
+                )
+            with camera_col:
+                with st.popover("📷 Camera", use_container_width=True):
+                    camera_query = st.camera_input(
+                        "Take a product photo", key="camera_query",
+                        on_change=select_query_source, args=("camera_query",),
+                    )
+            query = (camera_query if st.session_state.get("query_source") == "camera_query" else uploaded_query)
+            if query is None:
+                query = uploaded_query or camera_query
             search_clicked = st.button("Search", type="primary", use_container_width=True)
 
+    edited_query = None
     with middle:
         with st.container(border=True):
             st.markdown("#### Your photo")
             st.caption("The image used for comparison")
             if query:
-                st.image(query, use_container_width=True)
-                st.caption("Query image used for matching")
+                photo_data = query.getvalue()
+                photo_id = hashlib.sha256(photo_data).hexdigest()
+                if st.session_state.get("editor_photo_id") != photo_id:
+                    st.session_state["editor_photo_id"] = photo_id
+                    st.session_state["edited_query"] = photo_data
+                    for key in ("dialog_rotation", "dialog_zoom"):
+                        st.session_state.pop(key, None)
+                edited_query = st.session_state["edited_query"]
+                st.image(edited_query, caption="Photo used for matching", use_container_width=True)
+                edit_col, reset_col = st.columns(2)
+                if edit_col.button("Edit photo", use_container_width=True):
+                    st.session_state["editor_generation"] = st.session_state.get("editor_generation", 0) + 1
+                    for key in ("dialog_rotation", "dialog_zoom"):
+                        st.session_state.pop(key, None)
+                    photo_editor_dialog()
+                if reset_col.button("Reset photo", use_container_width=True):
+                    st.session_state["edited_query"] = photo_data
+                    st.rerun()
             else:
                 st.info("Upload an image to preview it here.")
 
@@ -120,9 +194,11 @@ with tab_search:
             if search_clicked:
                 if not query:
                     st.warning("Upload a product image to search.")
+                elif edited_query is None:
+                    st.warning("Adjust the photo crop before searching.")
                 else:
                     try:
-                        results = search(db, query.getvalue(), category_filter, algorithm)
+                        results = search(db, edited_query, category_filter, algorithm)
                         results = [result for result in results if result["score"] >= score_threshold]
                         if not results:
                             st.warning(f"No results reached the {score_threshold}% minimum retrieval score.")
