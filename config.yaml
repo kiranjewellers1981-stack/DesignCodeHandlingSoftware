@@ -1,0 +1,6 @@
+max_image_dimension: 1024
+max_upload_bytes: 10485760
+default_algorithm: SIFT
+ratio_test: 0.75
+minimum_matches: 4
+results_per_page: 5
