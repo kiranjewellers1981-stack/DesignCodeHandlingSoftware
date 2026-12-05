@@ -1,6 +1,5 @@
 import hashlib
 from io import BytesIO
-import hashlib
 
 import streamlit as st
 from PIL import Image
@@ -23,15 +22,30 @@ def clear_camera_photo():
 @st.dialog("Camera", width="large")
 def camera_dialog():
     with st.container(key="query_camera_dialog"):
-        st.caption("Take a product photo, review it, then select Upload photo.")
+        st.caption("Position the product in the frame, then take the photo.")
         capture = st.camera_input(
             "Product photo",
             label_visibility="collapsed",
             key=f"query_capture_{st.session_state['camera_generation']}",
         )
-        if st.button("Upload photo", type="primary", disabled=capture is None, use_container_width=True):
+        if st.button("Take photo", type="primary", disabled=capture is None, use_container_width=True):
             st.session_state["camera_query"] = capture.getvalue()
             st.session_state["query_upload_generation"] = st.session_state.get("query_upload_generation", 0) + 1
+            st.rerun()
+
+
+@st.dialog("Register camera", width="large")
+def register_camera_dialog():
+    with st.container(key="register_camera_dialog"):
+        st.caption("Position the design in the frame, then take the photo.")
+        capture = st.camera_input(
+            "Reference photo",
+            label_visibility="collapsed",
+            key=f"register_capture_{st.session_state['register_camera_generation']}",
+        )
+        if st.button("Take photo", type="primary", disabled=capture is None, use_container_width=True):
+            st.session_state["register_camera_photo"] = capture.getvalue()
+            st.session_state["register_camera_generation"] += 1
             st.rerun()
 
 
@@ -93,7 +107,14 @@ def register_photo_editor_dialog():
 
 
 st.set_page_config(page_title="Jewellery Design Finder", layout="wide")
-db = connect()
+
+
+@st.cache_resource(show_spinner=False)
+def get_database():
+    return connect()
+
+
+db = get_database()
 st.markdown(
     """
     <style>
@@ -107,8 +128,6 @@ st.markdown(
         color: #212b25; font-size: 1rem; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
     [data-testid="stToolbar"] > div { order: 2; flex: 1 1 auto; min-width: 0; }
     .block-container { max-width: 1600px; padding: 4rem 2rem 3rem; }
-    .eyebrow { color: #94733d; font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-    .section-note { color: #69736a; margin-top: -.4rem; margin-bottom: .9rem; font-size: .9rem; }
     .stTabs [data-baseweb="tab-list"] { gap: .4rem; border-bottom: 1px solid #e5e3dd; }
     .stTabs [data-baseweb="tab"] { height: auto; padding: .9rem 1rem; color: #69736a; font-weight: 600; white-space: nowrap; }
     .stTabs [aria-selected="true"] { color: #244a3c !important; }
@@ -121,27 +140,27 @@ st.markdown(
     .stButton button, .stFormSubmitButton button { border-radius: .55rem; }
     [data-testid="stFileUploaderDropzone"] { border: 1px dashed #b8c8b9; border-radius: 12px; background: #f7faf6; }
     .st-key-query_image_card [data-testid="stFileUploaderDropzone"] { padding: .65rem; }
-    [data-testid="stDialog"]:has(.st-key-query_camera_dialog) { padding: 0; }
-    [data-testid="stDialog"] > div:has(.st-key-query_camera_dialog),
-    [data-testid="stDialog"] [data-baseweb="modal"] [role="dialog"]:has(.st-key-query_camera_dialog) {
-        width: calc(100vw - 1rem);
-        max-width: calc(100vw - 1rem);
-        height: calc(100dvh - 1rem);
-        margin: .5rem;
-        overflow: auto;
+    [role="dialog"]:has(:is(.st-key-query_camera_dialog, .st-key-register_camera_dialog)) {
+        width: calc(100vw - 1rem); max-width: none;
+        height: calc(100dvh - 1rem); max-height: none; margin: .5rem; overflow: auto;
     }
-    .st-key-query_camera_dialog { width: min(100%, 116dvh) !important; margin-inline: auto; }
-    .st-key-query_camera_dialog [data-testid="stCameraInput"] img {
-        max-height: 65dvh;
-        object-fit: contain;
+    [data-testid="stCameraInput"] :is(video, img) {
+        width: 100%; max-height: max(8rem, calc(100dvh - 13rem)); object-fit: contain;
     }
-    .st-key-register_camera_card [data-testid="stCameraInput"] {
-        width: 100%;
+    [data-testid="stImage"] img, [role="dialog"] iframe { max-width: 100%; }
+    @media (max-width: 1100px) {
+      [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: .75rem; }
+      [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex: 1 1 18rem; min-width: min(100%, 14rem);
+      }
+      .block-container { padding-inline: 1rem; }
     }
-    .st-key-register_camera_card [data-testid="stCameraInput"] img {
-        width: 100%;
-        max-height: 72dvh;
-        object-fit: contain;
+    @media (max-width: 600px) {
+      [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex-basis: 100%; min-width: 0; width: 100%;
+      }
+      .stButton button, .stFormSubmitButton button { min-height: 44px; }
+      [role="dialog"] { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow: auto; }
     }
     @media (max-width: 768px) {
       .block-container { padding: 4rem 1rem 2.5rem; }
@@ -162,14 +181,12 @@ tab_search, tab_register, tab_manage, tab_dashboard = st.tabs(
 )
 
 with tab_register:
-    st.markdown("<div class='eyebrow'>Reference library</div>", unsafe_allow_html=True)
+    st.session_state.setdefault("register_camera_generation", 0)
     st.subheader("Register a design")
-    st.markdown("<div class='section-note'>Add a reference photograph to make a design searchable.</div>", unsafe_allow_html=True)
     register_left, register_right = st.columns([0.8, 1.8], gap="large")
     with register_left:
         with st.container(border=True):
             st.markdown("#### Design details")
-            st.caption("Give your reference a code and category.")
             code = st.text_input("Design code", placeholder="e.g. RING1001")
             category = st.text_input("Category", "Rings")
             register_clicked = st.button("Register image", type="primary", use_container_width=True)
@@ -186,7 +203,9 @@ with tab_register:
             )
             upload = None
             if register_source == "Use camera":
-                upload = st.camera_input("Take a reference photo", key="register_camera")
+                if st.button("Open camera", key="open_register_camera", use_container_width=True):
+                    register_camera_dialog()
+                upload = st.session_state.get("register_camera_photo")
             else:
                 upload = st.file_uploader(
                     "Reference image",
@@ -194,7 +213,7 @@ with tab_register:
                     key="register",
                 )
             if upload:
-                source_data = upload.getvalue()
+                source_data = upload.getvalue() if hasattr(upload, "getvalue") else upload
                 photo_id = hashlib.sha256(source_data).hexdigest()
                 if st.session_state.get("register_photo_id") != photo_id:
                     st.session_state["register_photo_id"] = photo_id
@@ -220,21 +239,22 @@ with tab_register:
                 with st.spinner("Uploading image and indexing design…"):
                     _, created = register_image(
                         db, code.strip(), category.strip(),
-                        st.session_state.get("register_edited_photo", upload.getvalue()),
+                        st.session_state.get(
+                            "register_edited_photo",
+                            upload.getvalue() if hasattr(upload, "getvalue") else upload,
+                        ),
                     )
                 st.success("Reference image registered." if created else "Exact duplicate image skipped.")
             except Exception as exc:
                 st.error(str(exc))
 
 with tab_search:
-    st.markdown("<div class='eyebrow'>Visual matching</div>", unsafe_allow_html=True)
     st.subheader("Search your design library")
     st.caption("Upload a product photo, adjust your filters, and compare it with your references.")
     left, middle, right = st.columns([1.05, 0.9, 1.25], gap="medium")
     with left:
         with st.container(border=True):
             st.markdown("#### Search settings")
-            st.caption("Choose what to search and add a photo.")
             search_categories = ["All categories"] + [
                 row[0] for row in db.execute("SELECT name FROM categories ORDER BY name").fetchall()
             ]
@@ -271,7 +291,6 @@ with tab_search:
     with middle:
         with st.container(border=True):
             st.markdown("#### Your photo")
-            st.caption("The image used for comparison")
             if photo_data:
                 photo_id = hashlib.sha256(photo_data).hexdigest()
                 if st.session_state.get("editor_photo_id") != photo_id:
@@ -296,7 +315,6 @@ with tab_search:
     with right:
         with st.container(border=True):
             st.markdown("#### Search results")
-            st.caption("Matches from your reference library")
             if search_clicked:
                 if not photo_data:
                     st.warning("Upload a product image to search.")
@@ -323,9 +341,7 @@ with tab_manage:
     render_manage_designs(db)
 
 with tab_dashboard:
-    st.markdown("<div class='eyebrow'>Workspace overview</div>", unsafe_allow_html=True)
     st.subheader("Dashboard")
-    st.markdown("<div class='section-note'>A quick view of the reference library available to the search engine.</div>", unsafe_allow_html=True)
     designs = db.execute("SELECT COUNT(*) FROM designs").fetchone()[0]
     images = db.execute("SELECT COUNT(*) FROM design_images").fetchone()[0]
     active_designs = db.execute("SELECT COUNT(*) FROM designs WHERE status = 'active'").fetchone()[0]

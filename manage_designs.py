@@ -77,20 +77,14 @@ def render_manage_designs(db):
             st.info("No designs match these filters.")
         else:
             st.caption("Select a design code to open it.")
-            headers = st.columns([2.2, 1.3, 1, 0.7])
-            for col, title in zip(headers, ("Design code", "Category", "Status", "Images")):
-                col.markdown(f"**{title}**")
             for row in rows[page * page_size:(page + 1) * page_size]:
-                cells = st.columns([2.2, 1.3, 1, 0.7], vertical_alignment="center")
-                if cells[0].button(row["design_code"], key=f"manage_row_{row['id']}",
+                if st.button(row["design_code"], key=f"manage_row_{row['id']}",
                                    type="primary" if row["id"] == selected_id else "secondary",
                                    use_container_width=True):
                     st.session_state["manage_selected_id"] = row["id"]
                     st.session_state.pop("manage_confirm_delete_id", None)
                     st.rerun()
-                cells[1].write(row["category"])
-                cells[2].write(row["status"].title())
-                cells[3].write(row["image_count"])
+                st.caption(f"{row['category']} · {row['status'].title()} · Images: {row['image_count']}")
 
         nav = st.columns([1, 1.3, 1], vertical_alignment="center")
         if nav[0].button("Previous", disabled=page == 0, key="manage_previous", use_container_width=True):

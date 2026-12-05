@@ -10,6 +10,17 @@ from core.feature_extractor import extract
 from core.preprocessing import load_image
 from cloud_storage import require_cloud_config
 
+
+@st.cache_data(ttl=600, max_entries=512, show_spinner=False)
+def load_reference_bytes(path: str) -> bytes | None:
+    """Cache Cloudinary downloads and local reads during repeated reruns."""
+    if path.startswith(("http://", "https://")):
+        return urlopen(path, timeout=20).read()
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return None
+
 def register_image(db, design_code: str, category: str, data: bytes, storage: str = "data/images", algorithm: str = "SIFT"):
     digest = hashlib.sha256(data).hexdigest()
     db.execute("INSERT OR IGNORE INTO categories(name) VALUES (?)", (category,))
@@ -84,11 +95,9 @@ def search(db, data: bytes, category: str | None = None, algorithm: str = "SIFT"
         # coordinates needed for a homography check. Stored descriptors are
         # retained for compatibility with the existing database format.
         reference_path = str(row["image_path"])
-        if reference_path.startswith(("http://", "https://")):
-            reference_data = urlopen(reference_path, timeout=20).read()
-            reference = cv2.imdecode(np.frombuffer(reference_data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
-        else:
-            reference = cv2.imread(reference_path, cv2.IMREAD_GRAYSCALE)
+        reference_data = load_reference_bytes(reference_path)
+        reference = (cv2.imdecode(np.frombuffer(reference_data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+                     if reference_data else None)
         if reference is None:
             continue
         reference_keypoints, reference_desc = extract(reference, algorithm)
