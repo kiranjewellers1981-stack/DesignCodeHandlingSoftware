@@ -172,6 +172,43 @@ st.markdown(
     @media (max-width: 480px) {
       [data-testid="stToolbar"]::after { content: "Design Finder"; }
     }
+    .st-key-manage_table { max-width: 100%; overflow-x: auto; }
+    .st-key-manage_table [data-testid="stHorizontalBlock"] {
+        display: grid; grid-template-columns: minmax(6rem, 2fr) minmax(5rem, 1.4fr)
+            minmax(4rem, 1fr) minmax(3.5rem, .65fr);
+        min-width: 20rem; gap: .5rem; align-items: center;
+        padding-block: .3rem; border-bottom: 1px solid #e5e3dd;
+    }
+    .st-key-manage_table [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        width: 100%; min-width: 0;
+    }
+    .st-key-manage_table :is(p, pre) { white-space: normal; overflow-wrap: anywhere; }
+    @media (max-width: 900px) {
+      .st-key-manage_workspace > [data-testid="stHorizontalBlock"] {
+        display: grid; grid-template-columns: minmax(0, 1fr);
+      }
+      .st-key-manage_workspace [data-testid="stColumn"] { min-width: 0; }
+      .st-key-manage_workspace [data-testid="stFileUploaderDropzone"] { flex-wrap: wrap; }
+    }
+    @media (max-width: 640px) {
+      .st-key-manage_headings { display: none; }
+      .st-key-manage_table [data-testid="stHorizontalBlock"] {
+        min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .5rem; padding: .65rem; border: 1px solid #dedfd7;
+        border-radius: .7rem; background: white; align-items: start;
+      }
+      .st-key-manage_table [data-testid="stColumn"]:first-child { grid-column: 1 / -1; }
+      .st-key-manage_table [data-testid="stColumn"]::before {
+        display: block; font-size: .78rem; color: #59665d;
+      }
+      .st-key-manage_table [data-testid="stColumn"]:nth-child(2)::before { content: "Category"; }
+      .st-key-manage_table [data-testid="stColumn"]:nth-child(3)::before { content: "Status"; }
+      .st-key-manage_table [data-testid="stColumn"]:nth-child(4)::before { content: "Images"; }
+      .st-key-manage_pager [data-testid="stHorizontalBlock"] {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .st-key-manage_pager [data-testid="stColumn"] { min-width: 0; width: 100%; }
+    }
     </style>
     """,
     unsafe_allow_html=True,

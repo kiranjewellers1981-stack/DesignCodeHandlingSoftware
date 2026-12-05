@@ -36,10 +36,9 @@ def render_manage_designs(db):
     if notice := st.session_state.pop("manage_notice", None):
         (st.warning if notice[1] else st.success)(notice[0])
 
-    with st.container():
-        search_col, category_col, status_col, page_size_col = st.columns([2, 1.3, 1, 1], gap="small")
-        with search_col:
-            search_text = st.text_input("Search design code", placeholder="Search by code", key="manage_search")
+    search_text = st.text_input("Search design code", placeholder="Search by code", key="manage_search")
+    with st.expander("Filters and page size"):
+        category_col, status_col, page_size_col = st.columns(3, gap="small")
         with category_col:
             categories = [row[0] for row in db.execute("SELECT name FROM categories ORDER BY name")]
             category = st.selectbox("Category", [None] + categories,
@@ -49,9 +48,7 @@ def render_manage_designs(db):
         with page_size_col:
             page_size = st.selectbox("Rows per page", [10, 20], key="manage_page_size")
 
-    list_pane, details_pane, images_pane = st.columns([1.4, 1, 0.65], gap="medium")
-    with list_pane:
-        st.markdown("#### Design library")
+    with st.expander("Design library", expanded=not bool(st.session_state.get("manage_selected_id"))):
 
         rows = db.execute("""
             SELECT d.id, d.design_code, c.name AS category, d.status, COUNT(i.id) AS image_count
@@ -77,24 +74,37 @@ def render_manage_designs(db):
             st.info("No designs match these filters.")
         else:
             st.caption("Select a design code to open it.")
-            for row in rows[page * page_size:(page + 1) * page_size]:
-                if st.button(row["design_code"], key=f"manage_row_{row['id']}",
-                                   type="primary" if row["id"] == selected_id else "secondary",
-                                   use_container_width=True):
-                    st.session_state["manage_selected_id"] = row["id"]
-                    st.session_state.pop("manage_confirm_delete_id", None)
-                    st.rerun()
-                st.caption(f"{row['category']} · {row['status'].title()} · Images: {row['image_count']}")
+            with st.container(key="manage_table"):
+                headings = ("Design code", "Category", "Status", "Images")
+                with st.container(key="manage_headings"):
+                    for cell, heading in zip(st.columns(4), headings):
+                        cell.markdown(f"**{heading}**")
+                for row in rows[page * page_size:(page + 1) * page_size]:
+                    code_cell, category_cell, status_cell, count_cell = st.columns(4, vertical_alignment="center")
+                    if code_cell.button(row["design_code"], key=f"manage_row_{row['id']}",
+                                        type="primary" if row["id"] == selected_id else "secondary",
+                                        use_container_width=True):
+                        st.session_state["manage_selected_id"] = row["id"]
+                        st.session_state.pop("manage_confirm_delete_id", None)
+                        st.rerun()
+                    category_cell.text(row["category"])
+                    status_cell.text(row["status"].title())
+                    count_cell.text(str(row["image_count"]))
 
-        nav = st.columns([1, 1.3, 1], vertical_alignment="center")
+        st.caption(f"Page {page + 1} of {total_pages} · {len(rows)} designs")
+        with st.container(key="manage_pager"):
+            nav = st.columns(2)
         if nav[0].button("Previous", disabled=page == 0, key="manage_previous", use_container_width=True):
             st.session_state["manage_page"] = page - 1
             st.rerun()
-        nav[1].caption(f"Page {page + 1} of {total_pages} · {len(rows)} designs")
-        if nav[2].button("Next", disabled=page >= total_pages - 1, key="manage_next", use_container_width=True):
+        if nav[1].button("Next", disabled=page >= total_pages - 1, key="manage_next", use_container_width=True):
             st.session_state["manage_page"] = page + 1
             st.rerun()
 
+    if selected_id is None:
+        return
+    with st.container(key="manage_workspace"):
+        details_pane, images_pane = st.columns([3, 2], gap="medium")
     with details_pane:
         selected = db.execute("""
             SELECT d.id, d.design_code, d.status, c.name AS category
@@ -183,7 +193,7 @@ def render_manage_designs(db):
         if not images:
             st.info("No images yet. Add reference images in the design details.")
         else:
-            with st.container(height=480, border=True):
+            with st.expander("Reference photos", expanded=True):
                 for image in images:
                     with st.container(border=True):
                         image_path = str(image["image_path"])
