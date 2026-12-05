@@ -129,9 +129,18 @@ def _cloud_url():
 def _normalise_cloud_url(url: str) -> str:
     """Ensure Supabase connections use TLS even if the copied URL omits it."""
     parts = urlsplit(url)
+    # Streamlit Cloud is a short-lived/serverless workload. Supabase's
+    # transaction pooler port is the reliable choice for that environment.
+    netloc = parts.netloc
+    if parts.hostname and parts.hostname.endswith(".pooler.supabase.com") and parts.port == 5432:
+        userinfo = ""
+        if "@" in netloc:
+            userinfo = netloc.rsplit("@", 1)[0] + "@"
+        netloc = f"{userinfo}{parts.hostname}:6543"
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
     query.setdefault("sslmode", "require")
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+    query.setdefault("connect_timeout", "15")
+    return urlunsplit((parts.scheme, netloc, parts.path, urlencode(query), parts.fragment))
 
 
 def connect(path: str | Path = "data/designs.db"):
