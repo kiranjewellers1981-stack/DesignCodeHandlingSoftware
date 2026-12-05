@@ -1,9 +1,14 @@
 import hashlib, pickle, time
 from pathlib import Path
+from urllib.request import urlopen
 import cv2
 import numpy as np
+import cloudinary
+import cloudinary.uploader
+import streamlit as st
 from core.feature_extractor import extract
 from core.preprocessing import load_image
+from cloud_storage import require_cloud_config
 
 def register_image(db, design_code: str, category: str, data: bytes, storage: str = "data/images", algorithm: str = "SIFT"):
     digest = hashlib.sha256(data).hexdigest()
@@ -25,10 +30,37 @@ def register_image(db, design_code: str, category: str, data: bytes, storage: st
             extracted[feature_algorithm] = (keypoints, descriptors)
     if algorithm not in extracted:
         raise ValueError("The image has insufficient visual detail for indexing.")
-    folder = Path(storage); folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{digest}.jpg"
-    cv2.imwrite(str(path), image)
-    image_id = db.execute("INSERT INTO design_images(design_id,image_path,image_hash,width,height) VALUES (?,?,?,?,?)", (design_id, str(path), digest, width, height)).lastrowid
+    cloud_mode = bool(str(st.secrets.get("CLOUDINARY_CLOUD_NAME", "")).strip())
+    if cloud_mode:
+        # Validate the complete set before touching the database. A partial
+        # Streamlit secret used to cause a late KeyError after feature work.
+        config = require_cloud_config()
+        cloudinary.config(
+            cloud_name=config["CLOUDINARY_CLOUD_NAME"],
+            api_key=config["CLOUDINARY_API_KEY"],
+            api_secret=config["CLOUDINARY_API_SECRET"],
+            secure=True,
+        )
+        try:
+            uploaded = cloudinary.uploader.upload(
+                data,
+                public_id=f"jewellery-designs/{digest}",
+                resource_type="image",
+                overwrite=False,
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Cloudinary upload failed: {exc}") from exc
+        if not uploaded.get("secure_url"):
+            raise RuntimeError("Cloudinary upload returned no secure_url.")
+        path = uploaded["secure_url"]
+    else:
+        folder = Path(storage); folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{digest}.jpg"
+        cv2.imwrite(str(path), image)
+    inserted = db.execute("INSERT INTO design_images(design_id,image_path,image_hash,width,height) VALUES (?,?,?,?,?)", (design_id, str(path), digest, width, height))
+    image_id = inserted.lastrowid
+    if image_id is None:
+        image_id = db.execute("SELECT id FROM design_images WHERE image_hash=?", (digest,)).fetchone()[0]
     for feature_algorithm, (keypoints, descriptors) in extracted.items():
         db.execute(
             "INSERT INTO image_features(image_id,algorithm,descriptor,feature_count) VALUES (?,?,?,?)",
@@ -44,14 +76,19 @@ def search(db, data: bytes, category: str | None = None, algorithm: str = "SIFT"
     query, _, _ = load_image(data)
     query_keypoints, query_desc = extract(query, algorithm)
     if query_desc is None: return []
-    rows = db.execute("SELECT d.design_code,c.name,i.image_path,f.descriptor FROM image_features f JOIN design_images i ON i.id=f.image_id JOIN designs d ON d.id=i.design_id JOIN categories c ON c.id=d.category_id WHERE f.algorithm=? AND d.status='active' AND (? IS NULL OR c.name=?)", (algorithm, category, category)).fetchall()
+    rows = db.execute("SELECT d.design_code,c.name,i.image_path,f.descriptor FROM image_features f JOIN design_images i ON i.id=f.image_id JOIN designs d ON d.id=i.design_id JOIN categories c ON c.id=d.category_id WHERE f.algorithm=? AND d.status='active' AND (CAST(? AS TEXT) IS NULL OR c.name=CAST(? AS TEXT))", (algorithm, category, category)).fetchall()
     matcher = cv2.BFMatcher(cv2.NORM_L2 if algorithm == "SIFT" else cv2.NORM_HAMMING)
     grouped = {}
     for row in rows:
         # Re-extract reference keypoints so geometric verification has the
         # coordinates needed for a homography check. Stored descriptors are
         # retained for compatibility with the existing database format.
-        reference = cv2.imread(str(row["image_path"]), cv2.IMREAD_GRAYSCALE)
+        reference_path = str(row["image_path"])
+        if reference_path.startswith(("http://", "https://")):
+            reference_data = urlopen(reference_path, timeout=20).read()
+            reference = cv2.imdecode(np.frombuffer(reference_data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+        else:
+            reference = cv2.imread(reference_path, cv2.IMREAD_GRAYSCALE)
         if reference is None:
             continue
         reference_keypoints, reference_desc = extract(reference, algorithm)

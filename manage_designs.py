@@ -12,6 +12,10 @@ def _remove_files(paths):
     image_root = Path("data/images").resolve()
     failures = []
     for raw_path in paths:
+        if str(raw_path).startswith(("http://", "https://")):
+            # Cloudinary assets are retained until a public ID is available;
+            # deleting the database row must not attempt local-file removal.
+            continue
         path = Path(raw_path).resolve()
         if not path.is_relative_to(image_root) or path == image_root:
             failures.append(str(raw_path))
@@ -54,8 +58,8 @@ def render_manage_designs(db):
             FROM designs d JOIN categories c ON c.id = d.category_id
             LEFT JOIN design_images i ON i.design_id = d.id
             WHERE (? = '' OR d.design_code LIKE ?)
-              AND (? IS NULL OR c.name = ?)
-              AND (? = 'All' OR d.status = LOWER(?))
+              AND (CAST(? AS TEXT) IS NULL OR c.name = CAST(? AS TEXT))
+              AND (CAST(? AS TEXT) = 'All' OR d.status = LOWER(CAST(? AS TEXT)))
             GROUP BY d.id, d.design_code, c.name, d.status
             ORDER BY d.created_at DESC, d.id DESC
         """, (search_text.strip(), f"%{search_text.strip()}%", category, category, status, status)).fetchall()
@@ -188,8 +192,9 @@ def render_manage_designs(db):
             with st.container(height=480, border=True):
                 for image in images:
                     with st.container(border=True):
-                        if Path(image["image_path"]).is_file():
-                            st.image(image["image_path"], use_container_width=True)
+                        image_path = str(image["image_path"])
+                        if image_path.startswith(("http://", "https://")) or Path(image_path).is_file():
+                            st.image(image_path, use_container_width=True)
                         else:
                             st.warning("Image file is missing.")
                         label_col, delete_col = st.columns([3, 1], vertical_alignment="center", gap="small")

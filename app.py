@@ -1,5 +1,6 @@
 import hashlib
 from io import BytesIO
+import hashlib
 
 import streamlit as st
 from PIL import Image
@@ -43,7 +44,8 @@ def photo_editor_dialog():
                                 format_func=lambda angle: f"{angle}°", key="dialog_rotation")
         zoom = st.slider("Zoom", 1.0, 3.0, 1.0, 0.1, key="dialog_zoom",
                          help="Zoom crops toward the center before selecting the crop area.")
-    prepared = edit_photo(st.session_state["edited_query"], rotation, zoom)
+    with st.spinner("Preparing photo editor…"):
+        prepared = edit_photo(st.session_state["edited_query"], rotation, zoom)
     with Image.open(BytesIO(prepared)) as source:
         photo = source.copy()
     with workspace:
@@ -62,6 +64,32 @@ def photo_editor_dialog():
                 cropped.save(output, format="PNG")
                 st.session_state["edited_query"] = output.getvalue()
                 st.rerun()
+
+
+@st.dialog("Edit reference photo", width="large")
+def register_photo_editor_dialog():
+    st.caption("Rotate or zoom, then drag the crop box and its corners. Apply when ready.")
+    controls, workspace = st.columns([1, 3], gap="medium")
+    with controls:
+        rotation = st.selectbox("Rotate clockwise", [0, 90, 180, 270],
+                                format_func=lambda angle: f"{angle}°", key="register_dialog_rotation")
+        zoom = st.slider("Zoom", 1.0, 3.0, 1.0, 0.1, key="register_dialog_zoom")
+    with st.spinner("Preparing photo editor…"):
+        prepared = edit_photo(st.session_state["register_edited_photo"], rotation, zoom)
+    with Image.open(BytesIO(prepared)) as source:
+        photo = source.copy()
+    with workspace:
+        inset_x = min(max(1, round(photo.width * 0.05)), (photo.width - 1) // 2)
+        inset_y = min(max(1, round(photo.height * 0.05)), (photo.height - 1) // 2)
+        cropped = st_cropper(photo, realtime_update=True, box_color="#ff4055", stroke_width=4,
+                             default_coords=(inset_x, photo.width - inset_x,
+                                             inset_y, photo.height - inset_y),
+                             key=f"register_crop_{st.session_state['register_editor_generation']}_{rotation}_{zoom}")
+        if st.button("Apply crop", type="primary", use_container_width=True):
+            output = BytesIO()
+            cropped.save(output, format="PNG")
+            st.session_state["register_edited_photo"] = output.getvalue()
+            st.rerun()
 
 
 st.set_page_config(page_title="Jewellery Design Finder", layout="wide")
@@ -107,6 +135,14 @@ st.markdown(
         max-height: 65dvh;
         object-fit: contain;
     }
+    .st-key-register_camera_card [data-testid="stCameraInput"] {
+        width: 100%;
+    }
+    .st-key-register_camera_card [data-testid="stCameraInput"] img {
+        width: 100%;
+        max-height: 72dvh;
+        object-fit: contain;
+    }
     @media (max-width: 768px) {
       .block-container { padding: 4rem 1rem 2.5rem; }
       [data-testid="stToolbar"] { padding-left: 1rem; gap: .5rem; }
@@ -129,7 +165,7 @@ with tab_register:
     st.markdown("<div class='eyebrow'>Reference library</div>", unsafe_allow_html=True)
     st.subheader("Register a design")
     st.markdown("<div class='section-note'>Add a reference photograph to make a design searchable.</div>", unsafe_allow_html=True)
-    register_left, register_right = st.columns([1, 1.35], gap="large")
+    register_left, register_right = st.columns([0.8, 1.8], gap="large")
     with register_left:
         with st.container(border=True):
             st.markdown("#### Design details")
@@ -138,18 +174,54 @@ with tab_register:
             category = st.text_input("Category", "Rings")
             register_clicked = st.button("Register image", type="primary", use_container_width=True)
     with register_right:
-        with st.container(border=True):
+        with st.container(border=True, key="register_camera_card"):
             st.markdown("#### Reference photo")
-            st.caption("Choose a clear image that shows the design details.")
-            upload = st.file_uploader("Reference image", type=["jpg", "jpeg", "png", "webp", "bmp"], key="register")
+            st.caption("Upload an image or take a clear photo that shows the design details.")
+            register_source = st.radio(
+                "Photo source",
+                ["Upload image", "Use camera"],
+                horizontal=True,
+                key="register_source",
+                label_visibility="collapsed",
+            )
+            upload = None
+            if register_source == "Use camera":
+                upload = st.camera_input("Take a reference photo", key="register_camera")
+            else:
+                upload = st.file_uploader(
+                    "Reference image",
+                    type=["jpg", "jpeg", "png", "webp", "bmp"],
+                    key="register",
+                )
             if upload:
-                st.image(upload, caption="Reference preview", width=260)
+                source_data = upload.getvalue()
+                photo_id = hashlib.sha256(source_data).hexdigest()
+                if st.session_state.get("register_photo_id") != photo_id:
+                    st.session_state["register_photo_id"] = photo_id
+                    st.session_state["register_edited_photo"] = source_data
+                    st.session_state["register_editor_generation"] = st.session_state.get("register_editor_generation", 0) + 1
+                    for key in ("register_dialog_rotation", "register_dialog_zoom"):
+                        st.session_state.pop(key, None)
+                st.image(st.session_state["register_edited_photo"], caption="Reference preview", width=360)
+                edit_col, reset_col = st.columns(2)
+                if edit_col.button("Crop / edit photo", key="register_edit_photo", use_container_width=True):
+                    st.session_state["register_editor_generation"] += 1
+                    for key in ("register_dialog_rotation", "register_dialog_zoom"):
+                        st.session_state.pop(key, None)
+                    register_photo_editor_dialog()
+                if reset_col.button("Reset photo", key="register_reset_photo", use_container_width=True):
+                    st.session_state["register_edited_photo"] = source_data
+                    st.rerun()
     if register_clicked:
         if not code or not upload:
             st.error("Design code and image are required.")
         else:
             try:
-                _, created = register_image(db, code.strip(), category.strip(), upload.getvalue())
+                with st.spinner("Uploading image and indexing design…"):
+                    _, created = register_image(
+                        db, code.strip(), category.strip(),
+                        st.session_state.get("register_edited_photo", upload.getvalue()),
+                    )
                 st.success("Reference image registered." if created else "Exact duplicate image skipped.")
             except Exception as exc:
                 st.error(str(exc))
@@ -232,7 +304,8 @@ with tab_search:
                     st.warning("Adjust the photo crop before searching.")
                 else:
                     try:
-                        results = search(db, edited_query, category_filter, algorithm)
+                        with st.spinner("Searching the design library…"):
+                            results = search(db, edited_query, category_filter, algorithm)
                         results = [result for result in results if result["score"] >= score_threshold]
                         if not results:
                             st.warning(f"No results reached the {score_threshold}% minimum retrieval score.")
