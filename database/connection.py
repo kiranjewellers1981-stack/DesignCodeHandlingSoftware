@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 try:
     import streamlit as st
@@ -54,7 +55,14 @@ class _CloudConnection:
     def __init__(self, url):
         import psycopg
         from psycopg.rows import dict_row
-        self._db = psycopg.connect(url, row_factory=dict_row, autocommit=False)
+        try:
+            self._db = psycopg.connect(_normalise_cloud_url(url), row_factory=dict_row, autocommit=False)
+        except Exception as exc:
+            raise RuntimeError(
+                "Could not connect to Supabase PostgreSQL. Check SUPABASE_DB_URL "
+                "in Streamlit secrets, including the database password, host, "
+                "port, and sslmode=require."
+            ) from exc
 
     @staticmethod
     def _sql(sql):
@@ -116,6 +124,14 @@ def _cloud_url():
         return None
     value = str(st.secrets.get("SUPABASE_DB_URL", "")).strip()
     return value or None
+
+
+def _normalise_cloud_url(url: str) -> str:
+    """Ensure Supabase connections use TLS even if the copied URL omits it."""
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query.setdefault("sslmode", "require")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
 def connect(path: str | Path = "data/designs.db"):
