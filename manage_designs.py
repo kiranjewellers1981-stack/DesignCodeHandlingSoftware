@@ -1,10 +1,16 @@
 """Pandas-free design library browser and editor."""
 
 from pathlib import Path
+from contextlib import closing
+import sqlite3
+import re
+from urllib.parse import urlsplit
 
+import cloudinary.uploader
 import streamlit as st
 
 from services.search_service import register_image
+from database.connection import connect
 
 
 def _remove_files(paths):
@@ -29,6 +35,48 @@ def _remove_files(paths):
 
 def _notice(message, warning=False):
     st.session_state["manage_notice"] = (message, warning)
+
+
+def _delete_design(db, design_id):
+    """Keep image references available for retry until cloud cleanup succeeds."""
+    try:
+        # Lock the parent against new image references while collecting its assets.
+        if isinstance(db, sqlite3.Connection):
+            db.execute("BEGIN IMMEDIATE")
+        else:
+            db.execute("SELECT id FROM designs WHERE id = ? FOR UPDATE", (design_id,)).fetchone()
+        images = db.execute("SELECT image_path, image_hash FROM design_images WHERE design_id = ?",
+                            (design_id,)).fetchall()
+        local_paths = []
+        public_ids = set()
+        for image in images:
+            path = image["image_path"]
+            if not path.startswith(("https://", "http://")):
+                local_paths.append(path)
+                continue
+            url = urlsplit(path)
+            cloud = st.secrets["CLOUDINARY_CLOUD_NAME"]
+            digest = image["image_hash"]
+            public_id = f"jewellery-designs/{digest}"
+            if (url.hostname != "res.cloudinary.com" or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                    or not re.fullmatch(rf"/{re.escape(cloud)}/image/upload/(?:v\d+/)?{public_id}(?:\.\w+)?", url.path)):
+                raise ValueError("Cannot verify the Cloudinary asset for this design; deletion stopped.")
+            public_ids.add(public_id)
+        db.execute("UPDATE search_history SET selected_design_id = NULL WHERE selected_design_id = ?", (design_id,))
+        db.execute("DELETE FROM designs WHERE id = ?", (design_id,))
+        for public_id in public_ids:
+            result = cloudinary.uploader.destroy(
+                public_id, resource_type="image", invalidate=True,
+                cloud_name=st.secrets["CLOUDINARY_CLOUD_NAME"],
+                api_key=st.secrets["CLOUDINARY_API_KEY"], api_secret=st.secrets["CLOUDINARY_API_SECRET"],
+            )
+            if result.get("result") not in ("ok", "not found"):
+                raise RuntimeError("Cloudinary did not confirm deletion. Retry deleting the design.")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return _remove_files(local_paths)
 
 
 def render_manage_designs(db):
@@ -135,16 +183,13 @@ def render_manage_designs(db):
                 st.rerun()
             if confirm_col.button("Delete permanently", key=f"delete_design_{selected_id}"):
                 try:
-                    db.execute("UPDATE search_history SET selected_design_id = NULL WHERE selected_design_id = ?", (selected_id,))
-                    db.execute("DELETE FROM designs WHERE id = ?", (selected_id,))
-                    db.commit()
-                    failures = _remove_files([image["image_path"] for image in images])
+                    with closing(connect(initialize=False)) as deletion_db:
+                        failures = _delete_design(deletion_db, selected_id)
                     st.session_state.pop("manage_selected_id", None)
                     st.session_state.pop("manage_confirm_delete_id", None)
                     _notice("Design deleted." + (" Could not remove files: " + ", ".join(failures) if failures else ""), bool(failures))
                     st.rerun()
                 except Exception as exc:
-                    db.rollback()
                     st.error(f"Could not delete design: {exc}")
         st.caption(f"Editing {selected['design_code']}")
         with st.form(f"edit_design_{selected_id}"):

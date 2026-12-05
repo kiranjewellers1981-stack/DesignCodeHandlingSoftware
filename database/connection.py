@@ -143,16 +143,20 @@ def _normalise_cloud_url(url: str) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path, urlencode(query), parts.fragment))
 
 
-def connect(path: str | Path = "data/designs.db"):
+def connect(path: str | Path = "data/designs.db", *, initialize=True):
     cloud_url = _cloud_url()
     if cloud_url:
         connection = _CloudConnection(cloud_url)
-        connection.executescript(CLOUD_SCHEMA)
-        connection.commit()
+        if initialize:
+            connection.executescript(CLOUD_SCHEMA)
+            connection.commit()
         return connection
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
-    db.executescript(SCHEMA)
+    if initialize:
+        db.executescript(SCHEMA)
+    else:
+        db.execute("PRAGMA foreign_keys = ON")
     return db
