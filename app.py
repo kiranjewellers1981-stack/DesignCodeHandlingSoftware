@@ -10,10 +10,13 @@ from manage_designs import render_manage_designs
 from services.search_service import register_image, search
 
 
-def select_query_source(source):
-    """Use the latest added photo, falling back if the current one is removed."""
-    other = "camera_query" if source == "query" else "query"
-    st.session_state["query_source"] = source if st.session_state.get(source) else other
+def select_uploaded_file(upload_key):
+    if st.session_state.get(upload_key):
+        st.session_state.pop("camera_query", None)
+
+
+def clear_camera_photo():
+    st.session_state.pop("camera_query", None)
 
 
 @st.dialog("Camera", width="large")
@@ -27,7 +30,7 @@ def camera_dialog():
         )
         if st.button("Upload photo", type="primary", disabled=capture is None, use_container_width=True):
             st.session_state["camera_query"] = capture.getvalue()
-            select_query_source("camera_query")
+            st.session_state["query_upload_generation"] = st.session_state.get("query_upload_generation", 0) + 1
             st.rerun()
 
 
@@ -175,20 +178,21 @@ with tab_search:
             )
             with st.container(border=True, key="query_image_card"):
                 st.markdown("**New product image**")
+                camera_photo = st.session_state.get("camera_query")
+                if camera_photo:
+                    selected_photo, remove_photo = st.columns([2, 1], gap="small", vertical_alignment="center")
+                    selected_photo.write("Camera photo selected")
+                    remove_photo.button("Remove", key="remove_camera_photo", on_click=clear_camera_photo)
+                upload_key = f"query_file_{st.session_state.get('query_upload_generation', 0)}"
                 uploaded_query = st.file_uploader(
-                    "New product image", type=["jpg", "jpeg", "png", "webp", "bmp"], key="query",
-                    on_change=select_query_source, args=("query",),
+                    "Upload a product image", type=["jpg", "jpeg", "png", "webp", "bmp"], key=upload_key,
+                    on_change=select_uploaded_file, args=(upload_key,),
                     label_visibility="collapsed",
                 )
                 if st.button("Open camera", use_container_width=True):
                     st.session_state["camera_generation"] = st.session_state.get("camera_generation", 0) + 1
                     camera_dialog()
-            uploaded_photo = uploaded_query.getvalue() if uploaded_query else None
-            camera_photo = st.session_state.get("camera_query")
-            if st.session_state.get("query_source") == "camera_query":
-                photo_data = camera_photo or uploaded_photo
-            else:
-                photo_data = uploaded_photo or camera_photo
+            photo_data = uploaded_query.getvalue() if uploaded_query else camera_photo
             search_clicked = st.button("Search", type="primary", use_container_width=True)
 
     edited_query = None
