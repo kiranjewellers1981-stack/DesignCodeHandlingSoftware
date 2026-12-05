@@ -16,6 +16,21 @@ def select_query_source(source):
     st.session_state["query_source"] = source if st.session_state.get(source) else other
 
 
+@st.dialog("Camera", width="large")
+def camera_dialog():
+    with st.container(key="query_camera_dialog"):
+        st.caption("Take a product photo, review it, then select Upload photo.")
+        capture = st.camera_input(
+            "Product photo",
+            label_visibility="collapsed",
+            key=f"query_capture_{st.session_state['camera_generation']}",
+        )
+        if st.button("Upload photo", type="primary", disabled=capture is None, use_container_width=True):
+            st.session_state["camera_query"] = capture.getvalue()
+            select_query_source("camera_query")
+            st.rerun()
+
+
 @st.dialog("Edit photo", width="large")
 def photo_editor_dialog():
     st.caption("Rotate or zoom, then drag the crop box and its corners. Apply when ready.")
@@ -74,6 +89,21 @@ st.markdown(
     .stButton button[kind="primary"], .stFormSubmitButton button[kind="primary"] { background: #244a3c; border-color: #244a3c; color: #fff; }
     .stButton button, .stFormSubmitButton button { border-radius: .55rem; }
     [data-testid="stFileUploaderDropzone"] { border: 1px dashed #b8c8b9; border-radius: 12px; background: #f7faf6; }
+    .st-key-query_image_card [data-testid="stFileUploaderDropzone"] { padding: .65rem; }
+    [data-testid="stDialog"]:has(.st-key-query_camera_dialog) { padding: 0; }
+    [data-testid="stDialog"] > div:has(.st-key-query_camera_dialog),
+    [data-testid="stDialog"] [data-baseweb="modal"] [role="dialog"]:has(.st-key-query_camera_dialog) {
+        width: calc(100vw - 1rem);
+        max-width: calc(100vw - 1rem);
+        height: calc(100dvh - 1rem);
+        margin: .5rem;
+        overflow: auto;
+    }
+    .st-key-query_camera_dialog { width: min(100%, 116dvh) !important; margin-inline: auto; }
+    .st-key-query_camera_dialog [data-testid="stCameraInput"] img {
+        max-height: 65dvh;
+        object-fit: contain;
+    }
     @media (max-width: 768px) {
       .block-container { padding: 4rem 1rem 2.5rem; }
       [data-testid="stToolbar"] { padding-left: 1rem; gap: .5rem; }
@@ -143,21 +173,22 @@ with tab_search:
                 format_func=lambda value: f"{value}% and above" if value else "Any score",
                 help="Only results at or above this retrieval score will be displayed.",
             )
-            upload_col, camera_col = st.columns([2.5, 1], gap="small", vertical_alignment="bottom")
-            with upload_col:
+            with st.container(border=True, key="query_image_card"):
+                st.markdown("**New product image**")
                 uploaded_query = st.file_uploader(
                     "New product image", type=["jpg", "jpeg", "png", "webp", "bmp"], key="query",
                     on_change=select_query_source, args=("query",),
+                    label_visibility="collapsed",
                 )
-            with camera_col:
-                with st.popover("📷 Camera", use_container_width=True):
-                    camera_query = st.camera_input(
-                        "Take a product photo", key="camera_query",
-                        on_change=select_query_source, args=("camera_query",),
-                    )
-            query = (camera_query if st.session_state.get("query_source") == "camera_query" else uploaded_query)
-            if query is None:
-                query = uploaded_query or camera_query
+                if st.button("Open camera", use_container_width=True):
+                    st.session_state["camera_generation"] = st.session_state.get("camera_generation", 0) + 1
+                    camera_dialog()
+            uploaded_photo = uploaded_query.getvalue() if uploaded_query else None
+            camera_photo = st.session_state.get("camera_query")
+            if st.session_state.get("query_source") == "camera_query":
+                photo_data = camera_photo or uploaded_photo
+            else:
+                photo_data = uploaded_photo or camera_photo
             search_clicked = st.button("Search", type="primary", use_container_width=True)
 
     edited_query = None
@@ -165,8 +196,7 @@ with tab_search:
         with st.container(border=True):
             st.markdown("#### Your photo")
             st.caption("The image used for comparison")
-            if query:
-                photo_data = query.getvalue()
+            if photo_data:
                 photo_id = hashlib.sha256(photo_data).hexdigest()
                 if st.session_state.get("editor_photo_id") != photo_id:
                     st.session_state["editor_photo_id"] = photo_id
@@ -192,7 +222,7 @@ with tab_search:
             st.markdown("#### Search results")
             st.caption("Matches from your reference library")
             if search_clicked:
-                if not query:
+                if not photo_data:
                     st.warning("Upload a product image to search.")
                 elif edited_query is None:
                     st.warning("Adjust the photo crop before searching.")
