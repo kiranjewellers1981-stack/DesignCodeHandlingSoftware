@@ -2,6 +2,7 @@
 
 import numpy as np
 import torch
+import cv2
 from PIL import Image
 from transformers import AutoImageProcessor, AutoModel, CLIPModel
 
@@ -26,7 +27,10 @@ def embed(image: np.ndarray, algorithm: str) -> np.ndarray:
     if algorithm not in {"CLIP", "DINOV2"}:
         raise ValueError(f"Unsupported deep algorithm: {algorithm}")
     processor, model = _model(algorithm)
-    rgb = image[:, :, ::-1].copy()
+    if image.ndim == 2:
+        rgb = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+    else:
+        rgb = image[:, :, ::-1].copy()
     inputs = processor(images=Image.fromarray(rgb), return_tensors="pt")
     with torch.inference_mode():
         if algorithm == "CLIP":
