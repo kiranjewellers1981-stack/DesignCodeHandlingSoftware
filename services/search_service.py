@@ -1,4 +1,5 @@
 import hashlib, pickle, time
+import re
 from pathlib import Path
 from urllib.request import urlopen
 import cv2
@@ -9,6 +10,30 @@ import streamlit as st
 from core.feature_extractor import extract
 from core.preprocessing import load_image
 from cloud_storage import require_cloud_config
+
+
+def next_design_code(db, category: str) -> str:
+    """Return the next unused code with an underscore before its three-digit number."""
+    row = db.execute(
+        "SELECT c.id, p.prefix FROM categories c "
+        "JOIN category_prefixes p ON p.category_id=c.id WHERE c.name=?", (category,)
+    ).fetchone()
+    if not row:
+        raise ValueError("Select a category with a configured design code prefix.")
+    prefix = row[1]
+    separated_prefix = prefix if prefix.endswith("_") else f"{prefix}_"
+    code_pattern = re.compile(rf"(?:{re.escape(prefix)}|{re.escape(separated_prefix)})(\d{{3}})")
+    used = set()
+    # design_code is globally unique, so include legacy/manual codes from any
+    # category when looking for the next available suffix.
+    for design in db.execute("SELECT design_code FROM designs").fetchall():
+        match = code_pattern.fullmatch(design[0])
+        if match:
+            used.add(int(match.group(1)))
+    for number in range(1, 1000):
+        if number not in used:
+            return f"{separated_prefix}{number:03d}"
+    raise ValueError(f"All 999 design codes for the '{category}' prefix are already in use.")
 
 
 @st.cache_data(ttl=600, max_entries=512, show_spinner=False)
@@ -29,7 +54,10 @@ def register_image(db, design_code: str, category: str, data: bytes, storage: st
         "INSERT OR IGNORE INTO designs(design_code, category_id) VALUES (?, ?)",
         (design_code, category_id),
     )
-    design_id = db.execute("SELECT id FROM designs WHERE design_code=?", (design_code,)).fetchone()[0]
+    design = db.execute("SELECT id, category_id FROM designs WHERE design_code=?", (design_code,)).fetchone()
+    if design["category_id"] != category_id:
+        raise ValueError("That design code already belongs to another category.")
+    design_id = design["id"]
     existing = db.execute("SELECT id FROM design_images WHERE image_hash=?", (digest,)).fetchone()
     if existing:
         return existing[0], False

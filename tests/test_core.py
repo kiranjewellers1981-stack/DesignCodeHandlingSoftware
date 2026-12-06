@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 from database.connection import connect
-from services.search_service import register_image, search
+from services.search_service import next_design_code, register_image, search
 
 def image_bytes(seed=1):
     rng = np.random.default_rng(seed)
@@ -27,3 +27,13 @@ def test_duplicate_file_is_skipped(tmp_path):
     data = image_bytes()
     assert register_image(db, 'E1', 'Earrings', data, str(tmp_path / 'images'))[1]
     assert not register_image(db, 'E1', 'Earrings', data, str(tmp_path / 'images'))[1]
+
+
+def test_next_design_code_uses_unique_three_digit_suffix(tmp_path):
+    db = connect(tmp_path / 'test.db')
+    db.execute("INSERT INTO categories(name) VALUES ('Rings')")
+    db.execute("INSERT INTO category_prefixes(category_id, prefix) VALUES (1, 'DG_ERG')")
+    db.executemany("INSERT INTO designs(design_code, category_id) VALUES (?, 1)",
+                   [('DG_ERG001',), ('DG_ERG_002',), ('DG_ERG_004',), ('DG_ERG_ABC',)])
+    db.commit()
+    assert next_design_code(db, 'Rings') == 'DG_ERG_003'
