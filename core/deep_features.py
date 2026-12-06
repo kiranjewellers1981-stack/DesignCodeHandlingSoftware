@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 from PIL import Image
-from transformers import AutoImageProcessor, AutoModel
+from transformers import AutoImageProcessor, AutoModel, CLIPVisionModelWithProjection
 
 
 _MODELS = {}
@@ -13,7 +13,8 @@ def _model(algorithm):
     name = "openai/clip-vit-base-patch32" if algorithm == "CLIP" else "facebook/dinov2-base"
     if algorithm not in _MODELS:
         processor = AutoImageProcessor.from_pretrained(name)
-        model = AutoModel.from_pretrained(name)
+        model = (CLIPVisionModelWithProjection.from_pretrained(name)
+                 if algorithm == "CLIP" else AutoModel.from_pretrained(name))
         model.eval()
         _MODELS[algorithm] = (processor, model)
     return _MODELS[algorithm]
@@ -28,8 +29,8 @@ def embed(image: np.ndarray, algorithm: str) -> np.ndarray:
     rgb = image[:, :, ::-1].copy()
     inputs = processor(images=Image.fromarray(rgb), return_tensors="pt")
     with torch.inference_mode():
-        output = model(**inputs)
-    if algorithm == "CLIP" and hasattr(output, "image_embeds") and output.image_embeds is not None:
+        output = model(pixel_values=inputs["pixel_values"])
+    if algorithm == "CLIP":
         vector = output.image_embeds[0]
     else:
         vector = output.last_hidden_state[:, 0, :][0]
