@@ -793,7 +793,7 @@ with tab_search, st.container(key="search_workspace"):
             "Minimum retrieval score", [100, 80, 60, 40, 20, 0], index=2,
             format_func=lambda value: f"{value}% and above" if value else "Any score",
             help="Only results at or above this retrieval score will be displayed.",
-            key="search_score_threshold",
+            key="search_score_threshold", disabled=consensus_mode,
         )
         if not query_photo:
             with st.container(key="query_image_card"):
@@ -854,7 +854,8 @@ with tab_search, st.container(key="search_workspace"):
                             combined = dict(matches[0])
                             combined["score"] = round(sum(item["score"] for item in matches) / len(matches), 2)
                             combined["valid_matches"] = sum(item.get("valid_matches", 0) for item in matches)
-                            results = [combined] if combined["score"] >= score_threshold else []
+                            # Consensus mode accepts agreement at any score.
+                            results = [combined]
                         else:
                             results = []
                     else:
