@@ -127,8 +127,10 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                             '<div class="search-match-details">'
                             f'<strong>{escape(result["design_code"])}</strong>'
                             f'{candidate_label}'
+                            f'<span>{escape(result.get("match_label", "Match"))}</span>'
                             f'<span>Retrieval score <span class="search-score">{result["score"]:.2f}</span></span>'
                             f'<span>{escape(result["category"])}</span>'
+                            f'<small>{escape(result.get("algorithms", ""))}</small>'
                             f'<small>{result["valid_matches"]} valid feature matches</small>'
                             '</div>',
                             unsafe_allow_html=True,
@@ -781,9 +783,9 @@ with tab_search, st.container(key="search_workspace"):
         settings_title, consensus_control = st.columns([1, 1], vertical_alignment="center")
         settings_title.markdown("#### Search settings")
         consensus_mode = consensus_control.toggle(
-            "3-algorithm consensus",
+            "AI ensemble search",
             key="search_consensus_mode",
-            help="Run SIFT, CLIP, and DINOv2. Results are shown only when all three agree on the top design.",
+            help="Combine SIFT, CLIP, and DINOv2 with weighted confidence scoring.",
         )
         search_categories = ["All categories"] + [
             row[0] for row in db.execute("SELECT name FROM categories ORDER BY name").fetchall()
@@ -849,35 +851,46 @@ with tab_search, st.container(key="search_workspace"):
             try:
                 with st.spinner("Searching the design library..."):
                     if consensus_mode:
-                        consensus_results = [
-                            search(db, edited_query, category_filter, "SIFT", limit=3),
-                            search(db, edited_query, category_filter, "CLIP", limit=3),
-                            search(db, edited_query, category_filter, "DINOv2", limit=3),
-                        ]
-                        top_codes = [matches[0]["design_code"] if matches else None for matches in consensus_results]
-                        # DINOv2's top result is accepted when it appears in
-                        # CLIP's top three. SIFT remains confirmation-only.
-                        clip_matches, dino_matches = consensus_results[1], consensus_results[2]
-                        dino_match = dino_matches[0] if dino_matches else None
-                        clip_match = next((item for item in clip_matches
-                                           if item["design_code"] == dino_match["design_code"]), None) if dino_match else None
-                        if clip_match is not None:
-                            combined = dict(dino_match)
-                            combined["score"] = round((clip_match["score"] + dino_match["score"]) / 2, 2)
-                            combined["valid_matches"] = dino_match.get("valid_matches", 0)
-                            combined["potential_candidate"] = True
-                            # Consensus mode accepts agreement at any score.
-                            results = [combined]
+                        algorithm_results = {
+                            "SIFT": search(db, edited_query, category_filter, "SIFT", limit=10),
+                            "CLIP": search(db, edited_query, category_filter, "CLIP", limit=10),
+                            "DINOv2": search(db, edited_query, category_filter, "DINOv2", limit=10),
+                        }
+                        weights = {"SIFT": 0.20, "CLIP": 0.40, "DINOv2": 0.40}
+                        combined_by_code = {}
+                        for method, matches in algorithm_results.items():
+                            for item in matches:
+                                code = item["design_code"]
+                                entry = combined_by_code.setdefault(code, {"matches": {}, "result": dict(item)})
+                                entry["matches"][method] = item
+                                entry["result"]["valid_matches"] = max(
+                                    entry["result"].get("valid_matches", 0), item.get("valid_matches", 0)
+                                )
+                        ranked = []
+                        for entry in combined_by_code.values():
+                            methods = entry["matches"]
+                            total_weight = sum(weights[name] for name in methods)
+                            score = sum(weights[name] * match["score"] for name, match in methods) / total_weight
+                            result = entry["result"]
+                            result["score"] = round(score, 2)
+                            result["algorithms"] = ", ".join(methods)
+                            ranked.append(result)
+                        ranked.sort(key=lambda item: item["score"], reverse=True)
+                        if ranked:
+                            margin = ranked[0]["score"] - ranked[1]["score"] if len(ranked) > 1 else ranked[0]["score"]
+                            if ranked[0]["score"] >= 70 and margin >= 10:
+                                ranked[0]["match_label"] = "Strong match"
+                                results = ranked[:1]
+                            elif ranked[0]["score"] >= 45:
+                                for result in ranked[:3]:
+                                    result["match_label"] = "Potential match"
+                                results = ranked[:3]
+                            else:
+                                for result in ranked[:3]:
+                                    result["match_label"] = "Possible match"
+                                results = ranked[:3]
                         else:
-                            # Fall back to the top three from every algorithm,
-                            # keeping only one result per design code.
                             results = []
-                            seen_codes = set()
-                            for algorithm_matches in consensus_results:
-                                for item in algorithm_matches:
-                                    if item["design_code"] not in seen_codes:
-                                        seen_codes.add(item["design_code"])
-                                        results.append(item)
                     else:
                         results = [
                             result for result in search(db, edited_query, category_filter, algorithm)
