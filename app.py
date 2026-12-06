@@ -106,8 +106,11 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
         if error:
             st.error(error)
         elif not results:
-            st.markdown("#### No matching designs found")
-            search_placeholder("No designs matched your current search settings.")
+            st.markdown("#### Search result not found" if algorithm == "Consensus" else "#### No matching designs found")
+            search_placeholder(
+                "DINOv2's top design was not found in CLIP's top three results."
+                if algorithm == "Consensus" else "No designs matched your current search settings."
+            )
         else:
             count = len(results)
             st.caption(f"{count} matching {'design' if count == 1 else 'designs'}")
@@ -119,9 +122,11 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                     except (OSError, ValueError, st.errors.StreamlitAPIException):
                         thumbnail.caption("Reference image unavailable")
                     with details:
+                        candidate_label = '<span>Potential candidate</span>' if result.get("potential_candidate") else ''
                         st.markdown(
                             '<div class="search-match-details">'
                             f'<strong>{escape(result["design_code"])}</strong>'
+                            f'{candidate_label}'
                             f'<span>Retrieval score <span class="search-score">{result["score"]:.2f}</span></span>'
                             f'<span>{escape(result["category"])}</span>'
                             f'<small>{result["valid_matches"]} valid feature matches</small>'
@@ -845,19 +850,45 @@ with tab_search, st.container(key="search_workspace"):
                 with st.spinner("Searching the design library..."):
                     if consensus_mode:
                         consensus_results = [
-                            search(db, edited_query, category_filter, method, limit=1)
-                            for method in ("SIFT", "CLIP", "DINOv2")
+                            search(db, edited_query, category_filter, "SIFT", limit=3),
+                            search(db, edited_query, category_filter, "CLIP", limit=3),
+                            search(db, edited_query, category_filter, "DINOv2", limit=3),
                         ]
-                        top_codes = [matches[0]["design_code"] if matches else None for matches in consensus_results]
-                        if top_codes[0] is not None and len(set(top_codes)) == 1:
-                            matches = [item[0] for item in consensus_results]
-                            combined = dict(matches[0])
-                            combined["score"] = round(sum(item["score"] for item in matches) / len(matches), 2)
-                            combined["valid_matches"] = sum(item.get("valid_matches", 0) for item in matches)
+                        # DINOv2's top result is accepted when it appears in
+                        # CLIP's top three. SIFT remains confirmation-only.
+                        sift_matches, clip_matches, dino_matches = consensus_results
+                        dino_match = dino_matches[0] if dino_matches else None
+                        clip_match = next((item for item in clip_matches
+                                           if item["design_code"] == dino_match["design_code"]), None) if dino_match else None
+                        if clip_match is not None:
+                            combined = dict(dino_match)
+                            combined["score"] = round((clip_match["score"] + dino_match["score"]) / 2, 2)
+                            combined["valid_matches"] = dino_match.get("valid_matches", 0)
+                            combined["potential_candidate"] = True
                             # Consensus mode accepts agreement at any score.
                             results = [combined]
                         else:
-                            results = []
+                            # Fallback: show the strongest design appearing in
+                            # the top three results of all three algorithms.
+                            common_codes = (
+                                {item["design_code"] for item in sift_matches}
+                                & {item["design_code"] for item in clip_matches}
+                                & {item["design_code"] for item in dino_matches}
+                            )
+                            if common_codes:
+                                ranked = []
+                                for design_code in common_codes:
+                                    matches = [next(item for item in group if item["design_code"] == design_code)
+                                               for group in (sift_matches, clip_matches, dino_matches)]
+                                    ranked.append((sum(item["score"] for item in matches), matches))
+                                _, matches = max(ranked, key=lambda item: item[0])
+                                combined = dict(matches[2])
+                                combined["score"] = round(sum(item["score"] for item in matches) / 3, 2)
+                                combined["valid_matches"] = sum(item.get("valid_matches", 0) for item in matches)
+                                combined["potential_candidate"] = True
+                                results = [combined]
+                            else:
+                                results = []
                     else:
                         results = [
                             result for result in search(db, edited_query, category_filter, algorithm)
