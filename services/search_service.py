@@ -10,6 +10,7 @@ import streamlit as st
 from core.feature_extractor import extract
 from core.preprocessing import load_image
 from cloud_storage import require_cloud_config
+from core.deep_features import embed
 
 
 def next_design_code(db, category: str) -> str:
@@ -67,6 +68,8 @@ def register_image(db, design_code: str, category: str, data: bytes, storage: st
         keypoints, descriptors = extract(image, feature_algorithm)
         if descriptors is not None and len(descriptors) > 0:
             extracted[feature_algorithm] = (keypoints, descriptors)
+    for deep_algorithm in ("CLIP", "DINOV2"):
+        extracted[deep_algorithm] = ([], embed(image, deep_algorithm))
     if algorithm not in extracted:
         raise ValueError("The image has insufficient visual detail for indexing.")
     cloud_mode = bool(str(st.secrets.get("CLOUDINARY_CLOUD_NAME", "")).strip())
@@ -103,7 +106,7 @@ def register_image(db, design_code: str, category: str, data: bytes, storage: st
     for feature_algorithm, (keypoints, descriptors) in extracted.items():
         db.execute(
             "INSERT INTO image_features(image_id,algorithm,descriptor,feature_count) VALUES (?,?,?,?)",
-            (image_id, feature_algorithm, sqlite3_binary(descriptors), len(keypoints)),
+            (image_id, feature_algorithm, sqlite3_binary(descriptors), len(keypoints) if keypoints else int(descriptors.shape[0])),
         )
     db.commit()
     return image_id, True
@@ -111,8 +114,54 @@ def register_image(db, design_code: str, category: str, data: bytes, storage: st
 def sqlite3_binary(value):
     return pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)
 
+
+def backfill_deep_embeddings(db) -> int:
+    """Create missing CLIP and DINOv2 features for existing images."""
+    rows = db.execute(
+        "SELECT i.id, i.image_path FROM design_images i "
+        "WHERE NOT EXISTS (SELECT 1 FROM image_features f "
+        "WHERE f.image_id=i.id AND f.algorithm='CLIP') "
+        "OR NOT EXISTS (SELECT 1 FROM image_features f "
+        "WHERE f.image_id=i.id AND f.algorithm='DINOV2')"
+    ).fetchall()
+    created = 0
+    for row in rows:
+        data = load_reference_bytes(str(row["image_path"]))
+        if not data:
+            continue
+        image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            continue
+        for algorithm in ("CLIP", "DINOV2"):
+            exists = db.execute(
+                "SELECT 1 FROM image_features WHERE image_id=? AND algorithm=?",
+                (row["id"], algorithm),
+            ).fetchone()
+            if exists:
+                continue
+            vector = embed(image, algorithm)
+            db.execute(
+                "INSERT INTO image_features(image_id,algorithm,descriptor,feature_count) VALUES (?,?,?,?)",
+                (row["id"], algorithm, sqlite3_binary(vector), int(vector.shape[0])),
+            )
+            created += 1
+    db.commit()
+    return created
+
 def search(db, data: bytes, category: str | None = None, algorithm: str = "SIFT", limit: int = 5):
     query, _, _ = load_image(data)
+    if algorithm.upper() in {"CLIP", "DINOV2"}:
+        query_embedding = embed(query, algorithm)
+        rows = db.execute("SELECT d.design_code,c.name,i.image_path,f.descriptor FROM image_features f JOIN design_images i ON i.id=f.image_id JOIN designs d ON d.id=i.design_id JOIN categories c ON c.id=d.category_id WHERE f.algorithm=? AND d.status='active' AND (CAST(? AS TEXT) IS NULL OR c.name=CAST(? AS TEXT))", (algorithm.upper(), category, category)).fetchall()
+        grouped = {}
+        for row in rows:
+            reference = pickle.loads(row["descriptor"])
+            score = float(np.dot(query_embedding, reference))
+            result = {"design_code": row["design_code"], "category": row["name"], "image_path": row["image_path"], "score": round(max(0.0, min(score, 1.0)) * 100, 2), "valid_matches": 0}
+            current = grouped.get(row["design_code"])
+            if current is None or result["score"] > current["score"]:
+                grouped[row["design_code"]] = result
+        return sorted(grouped.values(), key=lambda x: x["score"], reverse=True)[:limit]
     query_keypoints, query_desc = extract(query, algorithm)
     if query_desc is None: return []
     rows = db.execute("SELECT d.design_code,c.name,i.image_path,f.descriptor FROM image_features f JOIN design_images i ON i.id=f.image_id JOIN designs d ON d.id=i.design_id JOIN categories c ON c.id=d.category_id WHERE f.algorithm=? AND d.status='active' AND (CAST(? AS TEXT) IS NULL OR c.name=CAST(? AS TEXT))", (algorithm, category, category)).fetchall()

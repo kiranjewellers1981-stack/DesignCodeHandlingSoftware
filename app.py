@@ -9,7 +9,7 @@ from core.photo_editor import edit_photo
 from core.preprocessing import ALLOWED_FORMATS
 from database.connection import CLOUD_SCHEMA, SCHEMA, connect
 from manage_designs import render_manage_designs
-from services.search_service import next_design_code, register_image, search
+from services.search_service import backfill_deep_embeddings, next_design_code, register_image, search
 
 
 def clear_query_photo():
@@ -524,7 +524,7 @@ st.markdown(
     :is(.st-key-manage_filter_card, .st-key-manage_library_card) details[open] > summary::after {
         content: "expand_less";
     }
-    .st-key-manage_filter_card [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+    .st-key-manage_filter_fields [data-testid="stHorizontalBlock"] {
         display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem;
     }
     :is(.st-key-manage_filter_actions, .st-key-manage_pager, .st-key-manage_delete_actions)
@@ -560,7 +560,7 @@ st.markdown(
         border: 1px solid #d9deda; border-radius: .65rem;
         background: #fff; padding: .45rem .65rem; line-height: 1.25;
     }
-    [class*="st-key-manage_entry_"] { padding-bottom: .45rem; }
+    [class*="st-key-manage_entry_"] { padding-bottom: .75rem; }
     [class*="st-key-manage_entry_"]:is(:hover, :focus-within) .manage-design-row {
         border-color: #629879; background: #f3f8f4;
     }
@@ -587,8 +587,8 @@ st.markdown(
         content: "layers"; font: normal 1.5rem "Material Symbols Rounded";
         display: inline-block; vertical-align: middle; margin-right: .55rem;
     }
-    .st-key-manage_details_dialog {
-        max-height: max(8rem, calc(91dvh - 7rem)); overflow-y: auto; overscroll-behavior: contain;
+    .st-key-manage_details_body {
+        max-height: max(5rem, calc(91dvh - 11rem)); overflow-y: auto; overscroll-behavior: contain;
         padding: .15rem .35rem .2rem .15rem;
     }
     :is(.st-key-manage_information, .st-key-manage_references) {
@@ -611,7 +611,7 @@ st.markdown(
         display: block; max-height: 34dvh; width: 100%; object-fit: contain; border-radius: .5rem;
     }
     :is(.st-key-manage_thumbnails, .st-key-manage_pending_previews) {
-        overflow-x: auto; max-width: 100%; padding: .2rem .15rem;
+        overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: .2rem .15rem;
     }
     :is([class*="st-key-manage_thumb_active_"], [class*="st-key-manage_thumb_item_"]) {
         flex-shrink: 0; padding: .18rem; border: 2px solid transparent; border-radius: .5rem;
@@ -626,14 +626,13 @@ st.markdown(
         flex-wrap: wrap; padding: .65rem;
     }
     .st-key-manage_save_action {
-        position: sticky; bottom: 0; z-index: 3; padding-block: .4rem .15rem; background: #fafaf8;
+        padding-block: .15rem; background: #fafaf8;
     }
-    @media (max-width: 420px) {
-      .st-key-manage_filter_card [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+    @media (max-width: 480px) {
+      .st-key-manage_filter_fields [data-testid="stHorizontalBlock"] {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .st-key-manage_filter_card [data-testid="stForm"] [data-testid="stHorizontalBlock"]:not(
-          .st-key-manage_filter_actions [data-testid="stHorizontalBlock"]) > [data-testid="stColumn"]:first-child {
+      .st-key-manage_filter_fields [data-testid="stColumn"]:first-child {
         grid-column: 1 / -1;
       }
     }
@@ -684,6 +683,14 @@ with tab_categories:
             '<thead><tr><th scope="col">Category</th><th scope="col">Prefix</th></tr></thead>'
             f"<tbody>{rows_html}</tbody></table>", unsafe_allow_html=True,
         )
+    if st.button("Build AI embeddings", help="Add CLIP and DINOv2 embeddings to existing registered images."):
+        try:
+            with st.spinner("Building CLIP and DINOv2 embeddings..."):
+                created_embeddings = backfill_deep_embeddings(db)
+            st.success(f"Created {created_embeddings} AI embeddings.")
+        except Exception as exc:
+            db.rollback()
+            st.error(f"Could not build AI embeddings: {exc}")
 
 with tab_register:
     st.session_state.setdefault("register_upload_generation", 0)
@@ -772,7 +779,7 @@ with tab_search, st.container(key="search_workspace"):
         ]
         selected_category = st.selectbox("Category", search_categories, key="search_category")
         category_filter = None if selected_category == "All categories" else selected_category
-        algorithm = st.selectbox("Algorithm", ["SIFT", "ORB", "AKAZE"], key="search_algorithm")
+        algorithm = st.selectbox("Algorithm", ["SIFT", "ORB", "AKAZE", "CLIP", "DINOv2"], key="search_algorithm")
         score_threshold = st.selectbox(
             "Minimum retrieval score", [100, 80, 60, 40, 20, 0], index=2,
             format_func=lambda value: f"{value}% and above" if value else "Any score",

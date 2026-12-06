@@ -235,32 +235,33 @@ def _design_details(design_id, generation):
         images = db.execute("SELECT id, image_path FROM design_images WHERE design_id = ? ORDER BY id DESC",
                             (design_id,)).fetchall()
 
-        if notice := st.session_state.pop("manage_detail_notice", None):
-            st.warning(notice)
-        if error := st.session_state.pop("manage_save_error", None):
-            st.error(error)
-        with st.container(border=True, key="manage_information"):
-            st.markdown("#### Design Information")
-            code = st.text_input("Design code", value=selected["design_code"], key=f"manage_code_{generation}")
-            category_name = st.text_input("Category", value=selected["category"], key=f"manage_edit_category_{generation}")
-            status = st.selectbox("Status", MANAGE_STATUSES, index=0 if selected["status"] == "active" else 1,
-                                  key=f"manage_edit_status_{generation}")
+        with st.container(key="manage_details_body"):
+            if notice := st.session_state.pop("manage_detail_notice", None):
+                st.warning(notice)
+            with st.container(border=True, key="manage_information"):
+                st.markdown("#### Design Information")
+                code = st.text_input("Design code", value=selected["design_code"], key=f"manage_code_{generation}")
+                category_name = st.text_input("Category", value=selected["category"], key=f"manage_edit_category_{generation}")
+                status = st.selectbox("Status", MANAGE_STATUSES, index=0 if selected["status"] == "active" else 1,
+                                      key=f"manage_edit_status_{generation}")
 
-        _render_gallery(db, design_id, images)
-        uploads = st.file_uploader("Add reference images", type=["jpg", "jpeg", "png", "webp", "bmp"],
-                                   accept_multiple_files=True, key=f"manage_upload_{design_id}_{generation}")
-        if uploads:
-            with st.container(key="manage_pending_previews", horizontal=True, wrap=False):
-                for upload in uploads:
-                    with st.container(width=92):
-                        try:
-                            st.image(upload.getvalue(), width="stretch")
-                        except (OSError, ValueError, st.errors.StreamlitAPIException):
-                            pass
-                        st.caption(upload.name)
+            _render_gallery(db, design_id, images)
+            uploads = st.file_uploader("Add reference images", type=["jpg", "jpeg", "png", "webp", "bmp"],
+                                       accept_multiple_files=True, key=f"manage_upload_{design_id}_{generation}")
+            if uploads:
+                with st.container(key="manage_pending_previews", horizontal=True, wrap=False):
+                    for upload in uploads:
+                        with st.container(width=92):
+                            try:
+                                st.image(upload.getvalue(), width="stretch")
+                            except (OSError, ValueError, st.errors.StreamlitAPIException):
+                                pass
+                            st.caption(upload.name)
 
-        _render_delete_design(selected)
+            _render_delete_design(selected)
         with st.container(key="manage_save_action"):
+            if error := st.session_state.pop("manage_save_error", None):
+                st.error(error)
             submit = st.empty()
             if submit.button("Save changes", type="primary", icon=":material/save:",
                              key="manage_save", use_container_width=True):
@@ -298,12 +299,13 @@ def render_manage_designs(db):
         with st.container(key="manage_filter_card"), st.expander("Filters", expanded=True, icon=":material/filter_alt:"):
             categories = [row[0] for row in db.execute("SELECT name FROM categories ORDER BY name")]
             with st.form("manage_filter_form", border=False):
-                category_col, status_col, page_size_col = st.columns(3, gap="small")
-                category_col.selectbox("Category", [None] + categories,
-                                       format_func=lambda value: value if value is not None else "All categories",
-                                       key=FILTER_KEYS[0])
-                status_col.selectbox("Status", ("All", *MANAGE_STATUSES), key=FILTER_KEYS[1])
-                page_size_col.selectbox("Rows per page", MANAGE_PAGE_SIZES, key=FILTER_KEYS[2])
+                with st.container(key="manage_filter_fields"):
+                    category_col, status_col, page_size_col = st.columns(3, gap="small")
+                    category_col.selectbox("Category", [None] + categories,
+                                           format_func=lambda value: value if value is not None else "All categories",
+                                           key=FILTER_KEYS[0])
+                    status_col.selectbox("Status", ("All", *MANAGE_STATUSES), key=FILTER_KEYS[1])
+                    page_size_col.selectbox("Rows per page", MANAGE_PAGE_SIZES, key=FILTER_KEYS[2])
                 with st.container(key="manage_filter_actions"):
                     reset, apply = st.columns(2, gap="small")
                     reset.form_submit_button("Reset", icon=":material/restart_alt:", on_click=_reset_filters,
