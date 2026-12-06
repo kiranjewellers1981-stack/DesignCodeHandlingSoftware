@@ -850,9 +850,9 @@ with tab_search, st.container(key="search_workspace"):
                 with st.spinner("Searching the design library..."):
                     if consensus_mode:
                         consensus_results = [
-                            search(db, edited_query, category_filter, "SIFT", limit=1),
+                            search(db, edited_query, category_filter, "SIFT", limit=3),
                             search(db, edited_query, category_filter, "CLIP", limit=3),
-                            search(db, edited_query, category_filter, "DINOv2", limit=1),
+                            search(db, edited_query, category_filter, "DINOv2", limit=3),
                         ]
                         top_codes = [matches[0]["design_code"] if matches else None for matches in consensus_results]
                         # DINOv2's top result is accepted when it appears in
@@ -869,7 +869,15 @@ with tab_search, st.container(key="search_workspace"):
                             # Consensus mode accepts agreement at any score.
                             results = [combined]
                         else:
+                            # Fall back to the top three from every algorithm,
+                            # keeping only one result per design code.
                             results = []
+                            seen_codes = set()
+                            for algorithm_matches in consensus_results:
+                                for item in algorithm_matches:
+                                    if item["design_code"] not in seen_codes:
+                                        seen_codes.add(item["design_code"])
+                                        results.append(item)
                     else:
                         results = [
                             result for result in search(db, edited_query, category_filter, algorithm)
