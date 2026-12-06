@@ -773,13 +773,22 @@ with tab_search, st.container(key="search_workspace"):
     query_photo = st.session_state.get("query_photo")
 
     with st.container(border=True, key="search_settings_card"):
-        st.markdown("#### Search settings")
+        settings_title, consensus_control = st.columns([1, 1], vertical_alignment="center")
+        settings_title.markdown("#### Search settings")
+        consensus_mode = consensus_control.toggle(
+            "3-algorithm consensus",
+            key="search_consensus_mode",
+            help="Run SIFT, CLIP, and DINOv2. Results are shown only when all three agree on the top design.",
+        )
         search_categories = ["All categories"] + [
             row[0] for row in db.execute("SELECT name FROM categories ORDER BY name").fetchall()
         ]
         selected_category = st.selectbox("Category", search_categories, key="search_category")
         category_filter = None if selected_category == "All categories" else selected_category
-        algorithm = st.selectbox("Algorithm", ["SIFT", "ORB", "AKAZE", "CLIP", "DINOv2"], key="search_algorithm")
+        algorithm = st.selectbox(
+            "Algorithm", ["SIFT", "ORB", "AKAZE", "CLIP", "DINOv2"],
+            key="search_algorithm", disabled=consensus_mode,
+        )
         score_threshold = st.selectbox(
             "Minimum retrieval score", [100, 80, 60, 40, 20, 0], index=2,
             format_func=lambda value: f"{value}% and above" if value else "Any score",
@@ -834,14 +843,32 @@ with tab_search, st.container(key="search_workspace"):
             results, error = [], None
             try:
                 with st.spinner("Searching the design library..."):
-                    results = [
-                        result for result in search(db, edited_query, category_filter, algorithm)
-                        if result["score"] >= score_threshold
-                    ]
+                    if consensus_mode:
+                        consensus_results = [
+                            search(db, edited_query, category_filter, method, limit=1)
+                            for method in ("SIFT", "CLIP", "DINOv2")
+                        ]
+                        top_codes = [matches[0]["design_code"] if matches else None for matches in consensus_results]
+                        if top_codes[0] is not None and len(set(top_codes)) == 1:
+                            matches = [item[0] for item in consensus_results]
+                            combined = dict(matches[0])
+                            combined["score"] = round(sum(item["score"] for item in matches) / len(matches), 2)
+                            combined["valid_matches"] = sum(item.get("valid_matches", 0) for item in matches)
+                            results = [combined] if combined["score"] >= score_threshold else []
+                        else:
+                            results = []
+                    else:
+                        results = [
+                            result for result in search(db, edited_query, category_filter, algorithm)
+                            if result["score"] >= score_threshold
+                        ]
             except Exception as exc:
                 db.rollback()
                 error = str(exc)
-            st.session_state["query_results"] = (selected_category, algorithm, score_threshold, results, error)
+            st.session_state["query_results"] = (
+                selected_category, "Consensus" if consensus_mode else algorithm,
+                score_threshold, results, error,
+            )
             st.rerun()
 
     if query_photo and (response := st.session_state.pop("query_results", None)) is not None:
