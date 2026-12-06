@@ -355,7 +355,7 @@ st.markdown(
         border-radius: 1rem; background: #16803d;
     }
     .st-key-search_workspace h4, .st-key-query_image_card strong { color: #1b493d; }
-    :is(.st-key-search_settings_card, .st-key-search_photo_card, .st-key-search_empty_results) {
+    :is(.st-key-search_settings_card, .st-key-search_photo_card) {
         background: #fafaf8; border-color: #d5d8d3; border-radius: .75rem;
         box-shadow: 0 .2rem .8rem #20392b0a;
     }
@@ -477,17 +477,6 @@ st.markdown(
         content: "Jewellery Design Finder";
       }
     }
-    .st-key-manage_table { max-width: 100%; overflow-x: auto; }
-    .st-key-manage_table [data-testid="stHorizontalBlock"] {
-        display: grid; grid-template-columns: minmax(6rem, 2fr) minmax(5rem, 1.4fr)
-            minmax(4rem, 1fr) minmax(3.5rem, .65fr);
-        min-width: 20rem; gap: .5rem; align-items: center;
-        padding-block: .3rem; border-bottom: 1px solid #e5e3dd;
-    }
-    .st-key-manage_table [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
-        width: 100%; min-width: 0;
-    }
-    .st-key-manage_table :is(p, pre) { white-space: normal; overflow-wrap: anywhere; }
     :is(.st-key-register_image_actions, .st-key-register_camera_actions, .st-key-register_camera_details)
         [data-testid="stHorizontalBlock"] {
         display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem;
@@ -511,31 +500,147 @@ st.markdown(
     :is(.st-key-search_workspace, .st-key-query_camera_dialog, .st-key-search_results_dialog) [data-testid="stColumn"] {
         min-width: 0; width: 100%;
     }
-    @media (max-width: 900px) {
-      .st-key-manage_workspace > [data-testid="stHorizontalBlock"] {
-        display: grid; grid-template-columns: minmax(0, 1fr);
-      }
-      .st-key-manage_workspace [data-testid="stColumn"] { min-width: 0; }
-      .st-key-manage_workspace [data-testid="stFileUploaderDropzone"] { flex-wrap: wrap; }
+    .st-key-manage_page_layout { max-width: 50rem; margin-inline: auto; }
+    .st-key-manage_page_layout h3 { color: #1b493d; font-size: clamp(1.45rem, 5vw, 1.95rem); }
+    .st-key-manage_page_layout h3::after {
+        content: ""; display: block; width: 4rem; height: .2rem; margin-top: .5rem;
+        border-radius: 1rem; background: #16803d;
     }
-    @media (max-width: 640px) {
-      .st-key-manage_headings { display: none; }
-      .st-key-manage_table [data-testid="stHorizontalBlock"] {
-        min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: .5rem; padding: .65rem; border: 1px solid #dedfd7;
-        border-radius: .7rem; background: white; align-items: start;
+    [data-testid="stTab"]:nth-child(3)[aria-selected="true"] .react-aria-SelectionIndicator {
+        background-color: #244a3c;
+    }
+    :is(.st-key-manage_filter_card, .st-key-manage_library_card) [data-testid="stExpander"] > details {
+        background: #fafaf8; border: 1px solid #d5d8d3; border-radius: .75rem;
+        box-shadow: 0 .2rem .8rem #20392b0a;
+    }
+    :is(.st-key-manage_filter_card, .st-key-manage_library_card) summary {
+        background: #edf4ee; color: #1b493d; border-radius: .7rem; min-height: 44px;
+    }
+    :is(.st-key-manage_filter_card, .st-key-manage_library_card) summary p { font-weight: 700; }
+    :is(.st-key-manage_filter_card, .st-key-manage_library_card) summary::after {
+        content: "expand_more"; margin-left: auto;
+        font: normal 1.25rem "Material Symbols Rounded";
+    }
+    :is(.st-key-manage_filter_card, .st-key-manage_library_card) details[open] > summary::after {
+        content: "expand_less";
+    }
+    .st-key-manage_filter_card [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem;
+    }
+    :is(.st-key-manage_filter_actions, .st-key-manage_pager, .st-key-manage_delete_actions)
+        [data-testid="stHorizontalBlock"] {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem;
+    }
+    :is(.st-key-manage_page_layout, .st-key-manage_details_dialog) [data-testid="stColumn"] {
+        min-width: 0; width: 100%;
+    }
+    :is(.st-key-manage_filter_actions, .st-key-manage_pager, .st-key-manage_save_action) button {
+        min-height: 44px;
+    }
+    .st-key-manage_filter_actions button[kind="secondaryFormSubmit"] {
+        color: #1b493d; border-color: #1b493d; background: #f5f8f5;
+    }
+    .st-key-manage_filter_actions button[kind="primaryFormSubmit"] {
+        color: white; border-color: #1b493d; background: #1b493d;
+    }
+    .st-key-manage_table { gap: .45rem; }
+    :is([class*="st-key-manage_entry_"], [class*="st-key-manage_thumb_active_"],
+        [class*="st-key-manage_thumb_item_"]) { position: relative; gap: 0; }
+    :is([class*="st-key-manage_entry_"], [class*="st-key-manage_thumb_active_"],
+        [class*="st-key-manage_thumb_item_"]) [data-testid="stElementContainer"] {
+        position: static;
+    }
+    :is([class*="st-key-manage_entry_"], [class*="st-key-manage_thumb_active_"],
+        [class*="st-key-manage_thumb_item_"]) [data-testid="stBaseButton-secondary"] {
+        position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 2;
+    }
+    .manage-design-row {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(4.1rem, auto) auto auto;
+        gap: clamp(.3rem, 2vw, 1.1rem); align-items: center; min-height: 3.35rem;
+        border: 1px solid #d9deda; border-radius: .65rem;
+        background: #fff; padding: .45rem .65rem; line-height: 1.25;
+    }
+    [class*="st-key-manage_entry_"] { padding-bottom: .45rem; }
+    [class*="st-key-manage_entry_"]:is(:hover, :focus-within) .manage-design-row {
+        border-color: #629879; background: #f3f8f4;
+    }
+    .manage-row-identity { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
+    .manage-row-identity small { color: #58655e; }
+    .manage-status {
+        justify-self: center; padding: .2rem .5rem; border-radius: 2rem;
+        background: #eceeec; color: #4c5650; font-size: .78rem;
+    }
+    .manage-status.active { background: #e2f1e0; color: #145738; }
+    .manage-image-count { display: inline-flex; align-items: center; gap: .2rem; font-size: .85rem; }
+    .manage-symbol { font: normal 1.15rem "Material Symbols Rounded"; }
+    [data-testid="stDialog"]:has(.st-key-manage_details_dialog) {
+        padding-block: 0; align-items: center; background: #14221c99;
+    }
+    [data-testid="stDialog"] > div:has(.st-key-manage_details_dialog) {
+        width: min(94vw, 42rem); max-width: min(94vw, 42rem); max-height: 94dvh; overflow: hidden;
+    }
+    [role="dialog"]:has(.st-key-manage_details_dialog) :is(h2, [aria-label="Close"]) { color: white; }
+    [role="dialog"]:has(.st-key-manage_details_dialog) h2 {
+        background: #1b493d; padding: 1rem 3.5rem 1rem 1.5rem; border: 0;
+    }
+    [role="dialog"]:has(.st-key-manage_details_dialog) h2::before {
+        content: "layers"; font: normal 1.5rem "Material Symbols Rounded";
+        display: inline-block; vertical-align: middle; margin-right: .55rem;
+    }
+    .st-key-manage_details_dialog {
+        max-height: max(8rem, calc(91dvh - 7rem)); overflow-y: auto; overscroll-behavior: contain;
+        padding: .15rem .35rem .2rem .15rem;
+    }
+    :is(.st-key-manage_information, .st-key-manage_references) {
+        border-color: #d9deda; border-radius: .7rem; background: #fafaf8;
+    }
+    .st-key-manage_information h4, .manage-section-heading h4 { color: #1b493d; }
+    .st-key-manage_information h4, .manage-section-heading {
+        background: #edf4ee; border-radius: .45rem; padding: .5rem .65rem;
+    }
+    .manage-section-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .manage-section-heading h4 { margin: 0; padding: 0; font-size: clamp(.95rem, 4vw, 1.2rem); }
+    .manage-section-heading > span { color: #57635d; text-align: right; font-size: .75rem; }
+    .st-key-manage_gallery [data-testid="stHorizontalBlock"] {
+        display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .4rem;
+    }
+    .st-key-manage_gallery button {
+        border-radius: 50%; width: 40px; min-height: 40px; padding: 0;
+    }
+    :is(.st-key-manage_gallery, .st-key-manage_single_preview) img {
+        display: block; max-height: 34dvh; width: 100%; object-fit: contain; border-radius: .5rem;
+    }
+    :is(.st-key-manage_thumbnails, .st-key-manage_pending_previews) {
+        overflow-x: auto; max-width: 100%; padding: .2rem .15rem;
+    }
+    :is([class*="st-key-manage_thumb_active_"], [class*="st-key-manage_thumb_item_"]) {
+        flex-shrink: 0; padding: .18rem; border: 2px solid transparent; border-radius: .5rem;
+    }
+    [class*="st-key-manage_thumb_active_"] { border-color: #16803d; }
+    [class*="st-key-manage_thumb_item_"]:focus-within { border-color: #629879; }
+    :is(.st-key-manage_thumbnails, .st-key-manage_pending_previews) img {
+        height: 3.5rem; width: 100%; object-fit: contain; border-radius: .35rem;
+    }
+    .st-key-manage_pending_previews p { overflow-wrap: anywhere; }
+    .st-key-manage_details_dialog [data-testid="stFileUploaderDropzone"] {
+        flex-wrap: wrap; padding: .65rem;
+    }
+    .st-key-manage_save_action {
+        position: sticky; bottom: 0; z-index: 3; padding-block: .4rem .15rem; background: #fafaf8;
+    }
+    @media (max-width: 420px) {
+      .st-key-manage_filter_card [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .st-key-manage_table [data-testid="stColumn"]:first-child { grid-column: 1 / -1; }
-      .st-key-manage_table [data-testid="stColumn"]::before {
-        display: block; font-size: .78rem; color: #59665d;
+      .st-key-manage_filter_card [data-testid="stForm"] [data-testid="stHorizontalBlock"]:not(
+          .st-key-manage_filter_actions [data-testid="stHorizontalBlock"]) > [data-testid="stColumn"]:first-child {
+        grid-column: 1 / -1;
       }
-      .st-key-manage_table [data-testid="stColumn"]:nth-child(2)::before { content: "Category"; }
-      .st-key-manage_table [data-testid="stColumn"]:nth-child(3)::before { content: "Status"; }
-      .st-key-manage_table [data-testid="stColumn"]:nth-child(4)::before { content: "Images"; }
-      .st-key-manage_pager [data-testid="stHorizontalBlock"] {
-        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    @media (max-width: 480px) {
+      .stApp:has([data-testid="stTab"]:nth-child(3)[aria-selected="true"]) [data-testid="stToolbar"]::after {
+        content: "Jewellery Design Finder";
       }
-      .st-key-manage_pager [data-testid="stColumn"] { min-width: 0; width: 100%; }
     }
     </style>
     """,
@@ -690,9 +795,9 @@ with tab_search, st.container(key="search_workspace"):
                 if error := st.session_state.get("query_upload_error"):
                     st.error(error)
 
-    with st.container(border=True, key="search_photo_card"):
-        st.markdown("#### Your photo")
-        if query_photo:
+    if query_photo:
+        with st.container(border=True, key="search_photo_card"):
+            st.markdown("#### Your photo")
             filename, photo_data = query_photo
             edited_query = st.session_state["edited_query"]
             with st.container(key="search_photo_row"):
@@ -714,10 +819,6 @@ with tab_search, st.container(key="search_workspace"):
                 if reset_col.button("Reset photo", use_container_width=True):
                     st.session_state["edited_query"] = photo_data
                     st.rerun()
-        else:
-            search_placeholder("Upload an image to preview it here.")
-
-    if query_photo:
         submit = st.empty()
         if submit.button("Search", type="primary", icon=":material/search:",
                          use_container_width=True, key="submit_design_search"):
@@ -735,10 +836,6 @@ with tab_search, st.container(key="search_workspace"):
                 error = str(exc)
             st.session_state["query_results"] = (selected_category, algorithm, score_threshold, results, error)
             st.rerun()
-
-    with st.container(border=True, key="search_empty_results"):
-        st.markdown("#### Search results")
-        search_placeholder("Your matching designs will appear here after you run a search.")
 
     if query_photo and (response := st.session_state.pop("query_results", None)) is not None:
         search_results_dialog(edited_query, filename, *response)
