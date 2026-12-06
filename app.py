@@ -870,7 +870,7 @@ with tab_search, st.container(key="search_workspace"):
                         for entry in combined_by_code.values():
                             methods = entry["matches"]
                             total_weight = sum(weights[name] for name in methods)
-                            score = sum(weights[name] * match["score"] for name, match in methods) / total_weight
+                            score = sum(weights[name] * match["score"] for name, match in methods.items()) / total_weight
                             result = entry["result"]
                             result["score"] = round(score, 2)
                             result["algorithms"] = ", ".join(methods)
@@ -880,15 +880,12 @@ with tab_search, st.container(key="search_workspace"):
                             margin = ranked[0]["score"] - ranked[1]["score"] if len(ranked) > 1 else ranked[0]["score"]
                             if ranked[0]["score"] >= 70 and margin >= 10:
                                 ranked[0]["match_label"] = "Strong match"
-                                results = ranked[:1]
                             elif ranked[0]["score"] >= 45:
-                                for result in ranked[:3]:
-                                    result["match_label"] = "Potential match"
-                                results = ranked[:3]
+                                ranked[0]["match_label"] = "Potential match"
                             else:
-                                for result in ranked[:3]:
-                                    result["match_label"] = "Possible match"
-                                results = ranked[:3]
+                                ranked[0]["match_label"] = "Possible match"
+                            # Always show one best design in ensemble mode.
+                            results = ranked[:1]
                         else:
                             results = []
                     else:
