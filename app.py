@@ -529,15 +529,19 @@ st.markdown(
         content: "Use This Image"; font-size: 1.35rem;
     }
     :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog) img {
-        max-height: 48dvh; object-fit: contain; border-radius: .65rem;
+        width: min(100%, 24rem); aspect-ratio: 3 / 4; max-height: 60dvh;
+        object-fit: contain; object-position: center; margin-inline: auto; border-radius: .65rem;
     }
     :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog) [data-testid="stCameraInput"] video {
-        max-height: 55dvh;
+        width: min(100%, 24rem); aspect-ratio: 3 / 4; max-height: 60dvh;
+        object-fit: cover; object-position: center; margin-inline: auto;
     }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamComponent"] { position: relative; }
-    /* Keep the capture flow locked to the device's selected back-camera mode. */
     :is(.st-key-query_camera_dialog, .st-key-register_camera_dialog)
-        [data-testid="stCameraInputSwitchButton"] { display: none; }
+        [data-testid="stCameraInputSwitchButton"] {
+        display: block; top: auto; bottom: 1.25rem; right: 12%;
+        color: #1b493d; mix-blend-mode: normal; opacity: 1;
+    }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamStyledBox"]:has(video) { position: relative; }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamStyledBox"]:has(video)::after {
         content: ""; position: absolute; inset: 10% 9%; pointer-events: none;
