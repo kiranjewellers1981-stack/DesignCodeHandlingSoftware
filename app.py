@@ -606,6 +606,16 @@ st.markdown(
       }
       .stButton button, .stFormSubmitButton button { min-height: 44px; }
       [role="dialog"] { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow: auto; }
+      [data-testid="stDialog"] > div:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) {
+        width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh;
+      }
+      :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog) {
+        max-height: calc(100dvh - 1rem); padding: 0 .15rem .15rem;
+      }
+      :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+          [data-testid="stCameraInput"] :is(video, img) {
+        width: min(88vw, 26rem) !important; height: calc(100dvh - 7rem) !important;
+      }
     }
     @media (max-width: 768px) {
       .block-container { padding: 4rem 1rem 2.5rem; }
