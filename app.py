@@ -800,6 +800,19 @@ st.markdown(
         content: "Jewellery Design Finder";
       }
     }
+    /* Final camera sizing override: keep the enlarged mobile portrait frame. */
+    @media (max-width: 600px) {
+      [role="dialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) {
+        height: 100dvh !important; max-height: 100dvh !important;
+      }
+      :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+          [data-testid="stCameraInput"] :is(video, img) {
+        width: min(88vw, 26rem) !important;
+        height: calc(100dvh - 7rem) !important;
+        max-height: calc(100dvh - 7rem) !important;
+        aspect-ratio: 3 / 4 !important;
+      }
+    }
     </style>
     """,
     unsafe_allow_html=True,
