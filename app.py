@@ -195,22 +195,25 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                             unsafe_allow_html=True,
                         )
                     if review_mode:
-                        accept_col, reject_col = st.columns(2)
-                        if accept_col.button("Accept result", type="primary", icon=":material/check:",
-                                             use_container_width=True, key=f"accept_{result['design_code']}"):
+                        like_col, dislike_col, rescan_col = st.columns(3)
+                        if like_col.button(" ", type="primary", icon=":material/thumb_up:",
+                                           help="Accept this result", use_container_width=True,
+                                           key=f"accept_{result['design_code']}"):
                             record_search_feedback(db, query_hash, result["design_code"], "accepted", algorithm)
                             review["accepted"] = result
                             st.rerun()
-                        if reject_col.button("Reject and find next", icon=":material/skip_next:",
-                                             use_container_width=True, key=f"reject_{result['design_code']}"):
+                        if dislike_col.button(" ", icon=":material/thumb_down:",
+                                              help="Reject this result and find the next one",
+                                              use_container_width=True, key=f"reject_{result['design_code']}"):
                             record_search_feedback(db, query_hash, result["design_code"], "rejected", algorithm)
                             review["rejected"].append(result["design_code"])
                             rejected_by_query = st.session_state.setdefault("search_rejected_by_query", {})
                             rejected_by_query[query_hash] = review["rejected"]
                             st.toast("Searching for the next best result…", icon=":material/search:")
                             st.rerun()
-                        if st.button("Rescan", icon=":material/refresh:", use_container_width=True,
-                                     key=f"rescan_{result['design_code']}"):
+                        if rescan_col.button(" ", icon=":material/refresh:",
+                                             help="Rescan without this result", use_container_width=True,
+                                             key=f"rescan_{result['design_code']}"):
                             st.markdown('<div class="rescan-progress"><span>sync</span> Rescanning for the next best result…</div>',
                                         unsafe_allow_html=True)
                             if algorithm == "DINOv2":
