@@ -133,6 +133,14 @@ def ensemble_search(db, data, category_filter, excluded_codes=()):
     return apply_feedback_ranking(db, ranked)
 
 
+def rescan_search(db, data, category_filter, algorithm, excluded_code):
+    if algorithm == "DINOv2":
+        candidates = search(db, data, category_filter, "DINOv2", limit=10)
+        candidates = [item for item in candidates if item["design_code"] != excluded_code]
+        return apply_feedback_ranking(db, candidates)
+    return ensemble_search(db, data, category_filter, excluded_codes={excluded_code})
+
+
 @st.dialog("Search Results", width="large")
 def search_results_dialog(photo, filename, category, algorithm, threshold, results, error, query_hash):
     with st.container(key="search_results_dialog"):
