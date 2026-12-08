@@ -13,6 +13,38 @@ from cloud_storage import require_cloud_config
 from core.deep_features import embed
 
 
+def record_search_feedback(db, query_hash: str, design_code: str, feedback: str, algorithm: str):
+    if feedback not in {"accepted", "rejected"}:
+        raise ValueError("feedback must be accepted or rejected")
+    db.execute(
+        "INSERT INTO search_feedback(query_hash, design_code, feedback, algorithm) VALUES (?,?,?,?)",
+        (query_hash, design_code, feedback, algorithm),
+    )
+    db.commit()
+
+
+def apply_feedback_ranking(db, results):
+    """Apply a small, bounded ranking adjustment from prior human feedback."""
+    if not results:
+        return results
+    rows = db.execute(
+        "SELECT design_code, feedback, COUNT(*) AS total FROM search_feedback "
+        "GROUP BY design_code, feedback"
+    ).fetchall()
+    counts = {(row[0], row[1]): row[2] for row in rows}
+    adjusted = []
+    for result in results:
+        accepted = counts.get((result["design_code"], "accepted"), 0)
+        rejected = counts.get((result["design_code"], "rejected"), 0)
+        adjustment = max(-12.0, min(12.0, (accepted - rejected) * 2.0))
+        item = dict(result)
+        item["model_score"] = item["score"]
+        item["feedback_adjustment"] = round(adjustment, 2)
+        item["score"] = round(max(0.0, min(100.0, item["score"] + adjustment)), 2)
+        adjusted.append(item)
+    return sorted(adjusted, key=lambda item: item["score"], reverse=True)
+
+
 def next_design_code(db, category: str) -> str:
     """Return the next unused code with an underscore before its three-digit number."""
     row = db.execute(

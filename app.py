@@ -9,11 +9,13 @@ from core.photo_editor import edit_photo
 from core.preprocessing import ALLOWED_FORMATS
 from database.connection import CLOUD_SCHEMA, SCHEMA, connect
 from manage_designs import render_manage_designs
-from services.search_service import backfill_deep_embeddings, next_design_code, register_image, search
+from services.search_service import (apply_feedback_ranking, backfill_deep_embeddings,
+                                     next_design_code, record_search_feedback, register_image, search)
 
 
 def clear_query_photo():
-    for key in ("query_photo", "edited_query", "query_results", "query_upload_error"):
+    for key in ("query_photo", "edited_query", "query_results", "query_upload_error",
+                "search_review_state"):
         st.session_state.pop(key, None)
     st.session_state["query_upload_generation"] = st.session_state.get("query_upload_generation", 0) + 1
 
@@ -95,7 +97,7 @@ def search_placeholder(message):
 
 
 @st.dialog("Search Results", width="large")
-def search_results_dialog(photo, filename, category, algorithm, threshold, results, error):
+def search_results_dialog(photo, filename, category, algorithm, threshold, results, error, query_hash):
     with st.container(key="search_results_dialog"):
         with st.container(border=True, key="search_query_summary"):
             preview, details = st.columns([1, 2], vertical_alignment="center")
@@ -112,10 +114,28 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                 if algorithm == "Consensus" else "No designs matched your current search settings."
             )
         else:
+            review_mode = algorithm == "Consensus"
+            review = st.session_state.setdefault(
+                "search_review_state", {"rejected": [], "accepted": None}
+            )
+            if review.get("accepted"):
+                st.success(f"Accepted result: {review['accepted']['design_code']}", icon=":material/check_circle:")
+                st.caption("This result was confirmed for the current search.")
+                return
+            available = [result for result in results
+                         if result["design_code"] not in review.get("rejected", [])]
+            if not available:
+                st.markdown("#### No more suitable results")
+                search_placeholder("All AI Ensemble candidates were rejected. Try a new search or adjust the image.")
+                if st.button("Start over", key="search_review_start_over", use_container_width=True):
+                    st.session_state.pop("search_review_state", None)
+                    st.rerun()
+                return
+            result = available[0]
             count = len(results)
-            st.caption(f"{count} matching {'design' if count == 1 else 'designs'}")
-            for index, result in enumerate(results):
-                with st.container(border=True, key=f"search_match_{index}"):
+            st.caption(f"Reviewing candidate {len(review['rejected']) + 1} of {count}" if review_mode
+                       else f"{count} matching {'design' if count == 1 else 'designs'}")
+            with st.container(border=True, key="search_match_current"):
                     thumbnail, details = st.columns([1, 2], vertical_alignment="center")
                     try:
                         thumbnail.image(result["image_path"], use_container_width=True)
@@ -135,6 +155,18 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                             '</div>',
                             unsafe_allow_html=True,
                         )
+                    if review_mode:
+                        accept_col, reject_col = st.columns(2)
+                        if accept_col.button("Accept result", type="primary", icon=":material/check:",
+                                             use_container_width=True, key=f"accept_{result['design_code']}"):
+                            record_search_feedback(db, query_hash, result["design_code"], "accepted", algorithm)
+                            review["accepted"] = result
+                            st.rerun()
+                        if reject_col.button("Reject and find next", icon=":material/skip_next:",
+                                             use_container_width=True, key=f"reject_{result['design_code']}"):
+                            record_search_feedback(db, query_hash, result["design_code"], "rejected", algorithm)
+                            review["rejected"].append(result["design_code"])
+                            st.rerun()
 
 
 def clear_registration_file():
@@ -884,8 +916,8 @@ with tab_search, st.container(key="search_workspace"):
                                 ranked[0]["match_label"] = "Potential match"
                             else:
                                 ranked[0]["match_label"] = "Possible match"
-                            # Always show one best design in ensemble mode.
-                            results = ranked[:1]
+                            # Keep all ranked candidates for accept/reject review.
+                            results = apply_feedback_ranking(db, ranked)
                         else:
                             results = []
                     else:
@@ -898,8 +930,9 @@ with tab_search, st.container(key="search_workspace"):
                 error = str(exc)
             st.session_state["query_results"] = (
                 selected_category, "Consensus" if consensus_mode else algorithm,
-                score_threshold, results, error,
+                score_threshold, results, error, hashlib.sha256(edited_query).hexdigest(),
             )
+            st.session_state.pop("search_review_state", None)
             st.rerun()
 
     if query_photo and (response := st.session_state.pop("query_results", None)) is not None:
