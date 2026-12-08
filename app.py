@@ -62,7 +62,7 @@ def camera_capture(namespace, label):
     if capture is not None:
         st.session_state[captured_key] = capture.getvalue()
         st.rerun(scope="fragment")
-    st.caption("Allow camera access in your browser. If the camera is unavailable, use Upload.")
+    st.caption("Allow camera access. Back camera is used for product capture. If the camera is unavailable, use Upload.")
     return None
 
 
@@ -96,6 +96,43 @@ def search_placeholder(message):
     )
 
 
+def ensemble_search(db, data, category_filter, excluded_codes=()):
+    algorithm_results = {
+        "SIFT": search(db, data, category_filter, "SIFT", limit=10),
+        "CLIP": search(db, data, category_filter, "CLIP", limit=10),
+        "DINOv2": search(db, data, category_filter, "DINOv2", limit=10),
+    }
+    weights = {"SIFT": 0.20, "CLIP": 0.40, "DINOv2": 0.40}
+    combined_by_code = {}
+    for method, matches in algorithm_results.items():
+        for item in matches:
+            code = item["design_code"]
+            if code in excluded_codes:
+                continue
+            entry = combined_by_code.setdefault(code, {"matches": {}, "result": dict(item)})
+            entry["matches"][method] = item
+            entry["result"]["valid_matches"] = max(
+                entry["result"].get("valid_matches", 0), item.get("valid_matches", 0)
+            )
+    ranked = []
+    for entry in combined_by_code.values():
+        methods = entry["matches"]
+        total_weight = sum(weights[name] for name in methods)
+        score = sum(weights[name] * match["score"] for name, match in methods.items()) / total_weight
+        result = entry["result"]
+        result["score"] = round(score, 2)
+        result["algorithms"] = ", ".join(methods)
+        ranked.append(result)
+    ranked.sort(key=lambda item: item["score"], reverse=True)
+    if ranked:
+        margin = ranked[0]["score"] - ranked[1]["score"] if len(ranked) > 1 else ranked[0]["score"]
+        ranked[0]["match_label"] = (
+            "Strong match" if ranked[0]["score"] >= 70 and margin >= 10
+            else "Potential match" if ranked[0]["score"] >= 45 else "Possible match"
+        )
+    return apply_feedback_ranking(db, ranked)
+
+
 @st.dialog("Search Results", width="large")
 def search_results_dialog(photo, filename, category, algorithm, threshold, results, error, query_hash):
     with st.container(key="search_results_dialog"):
@@ -114,7 +151,9 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                 if algorithm == "Consensus" else "No designs matched your current search settings."
             )
         else:
-            review_mode = algorithm == "Consensus"
+            review_mode = algorithm in {"Consensus", "DINOv2"}
+            if review_mode and st.session_state.get("active_search_results") is not None:
+                results = st.session_state["active_search_results"]
             review = st.session_state.setdefault(
                 "search_review_state", {"rejected": [], "accepted": None, "query_hash": query_hash}
             )
@@ -169,6 +208,23 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                             rejected_by_query = st.session_state.setdefault("search_rejected_by_query", {})
                             rejected_by_query[query_hash] = review["rejected"]
                             st.toast("Searching for the next best result…", icon=":material/search:")
+                            st.rerun()
+                        if st.button("Rescan", icon=":material/refresh:", use_container_width=True,
+                                     key=f"rescan_{result['design_code']}"):
+                            st.markdown('<div class="rescan-progress"><span>sync</span> Rescanning for the next best result…</div>',
+                                        unsafe_allow_html=True)
+                            if algorithm == "DINOv2":
+                                refreshed = apply_feedback_ranking(
+                                    db, [candidate for candidate in search(
+                                        db, photo, category, "DINOv2", limit=10
+                                    ) if candidate["design_code"] != result["design_code"]]
+                                )
+                            else:
+                                refreshed = ensemble_search(
+                                    db, photo, category, excluded_codes={result["design_code"]}
+                                )
+                            st.session_state["active_search_results"] = refreshed
+                            st.session_state["search_review_state"]["rejected"].append(result["design_code"])
                             st.rerun()
 
 
@@ -421,6 +477,9 @@ st.markdown(
         display: inline-block; padding: .1em .45em; margin-left: .2em;
         border-radius: .45rem; background: #e1eee3; color: #1b493d; font-weight: 650;
     }
+    .rescan-progress { color: #1b493d; font-weight: 650; padding: .5rem 0; }
+    .rescan-progress span { display: inline-block; animation: rescan-spin .8s linear infinite; font-family: "Material Symbols Rounded"; vertical-align: -2px; }
+    @keyframes rescan-spin { to { transform: rotate(360deg); } }
     [data-testid="stDialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog, .st-key-search_results_dialog)) {
         padding-block: 0; align-items: center; background: #14221c99;
     }
@@ -459,9 +518,9 @@ st.markdown(
         max-height: 55dvh;
     }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamComponent"] { position: relative; }
-    .st-key-query_camera_dialog [data-testid="stCameraInputSwitchButton"] {
-        top: auto; bottom: 1.25rem; right: 12%; color: #1b493d; mix-blend-mode: normal; opacity: 1;
-    }
+    /* Keep the capture flow locked to the device's selected back-camera mode. */
+    :is(.st-key-query_camera_dialog, .st-key-register_camera_dialog)
+        [data-testid="stCameraInputSwitchButton"] { display: none; }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamStyledBox"]:has(video) { position: relative; }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamStyledBox"]:has(video)::after {
         content: ""; position: absolute; inset: 10% 9%; pointer-events: none;
@@ -828,11 +887,14 @@ with tab_search, st.container(key="search_workspace"):
         selected_category = st.selectbox("Category", search_categories, key="search_category")
         category_filter = None if selected_category == "All categories" else selected_category
         algorithm = st.selectbox(
-            "Algorithm", ["SIFT", "ORB", "AKAZE", "CLIP", "DINOv2"],
+            "Algorithm", ["DINOv2", "CLIP", "SIFT", "ORB", "AKAZE"],
             key="search_algorithm", disabled=consensus_mode,
         )
+        # Ensemble review should always be able to inspect the next candidate;
+        # do not hide lower-scoring results behind a threshold.
+        st.session_state["search_score_threshold"] = 0
         score_threshold = st.selectbox(
-            "Minimum retrieval score", [100, 80, 60, 40, 20, 0], index=2,
+            "Minimum retrieval score", [0, 20, 40, 60, 80, 100], index=0,
             format_func=lambda value: f"{value}% and above" if value else "Any score",
             help="Only results at or above this retrieval score will be displayed.",
             key="search_score_threshold", disabled=consensus_mode,
@@ -942,6 +1004,7 @@ with tab_search, st.container(key="search_workspace"):
                 "accepted": None,
                 "query_hash": query_hash,
             }
+            st.session_state["active_search_results"] = results
             st.rerun()
 
     if query_photo and (response := st.session_state.pop("query_results", None)) is not None:
