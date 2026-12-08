@@ -158,12 +158,20 @@ def backfill_deep_embeddings(db) -> int:
     ).fetchall()
     created = 0
     for row in rows:
-        data = load_reference_bytes(str(row["image_path"]))
+        path = str(row["image_path"])
+        data = load_reference_bytes(path)
         if not data:
             continue
-        image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if image is None:
-            continue
+        if path.startswith(("http://", "https://")):
+            try:
+                image, _, _ = load_image(data)
+            except (OSError, ValueError):
+                continue
+        else:
+            # Registration saves the processed grayscale image locally.
+            image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+            if image is None:
+                continue
         for algorithm in ("CLIP", "DINOV2"):
             exists = db.execute(
                 "SELECT 1 FROM image_features WHERE image_id=? AND algorithm=?",
@@ -193,7 +201,7 @@ def search(db, data: bytes, category: str | None = None, algorithm: str = "SIFT"
                 scores.extend(float(np.dot(variant, reference)) for variant in augmented_embeddings)
             # Keep the original view dominant while allowing temporary
             # variants to recover from lighting or scale differences.
-            score = 0.7 * scores[0] + 0.3 * max(scores[1:], default=scores[0])
+            score = scores[0] + 0.3 * (max(scores) - scores[0])
             result = {"design_code": row["design_code"], "category": row["name"], "image_path": row["image_path"], "score": round(max(0.0, min(score, 1.0)) * 100, 2), "valid_matches": 0}
             current = grouped.get(row["design_code"])
             if current is None or result["score"] > current["score"]:
