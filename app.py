@@ -504,7 +504,7 @@ st.markdown(
         max-height: 94dvh; overflow: auto;
     }
     [data-testid="stDialog"] > div:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) {
-        max-height: 98dvh;
+        max-height: 100dvh;
     }
     [role="dialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog, .st-key-search_results_dialog))
         :is(h2, [aria-label="Close"]) { color: white; }
@@ -518,6 +518,11 @@ st.markdown(
     [role="dialog"]:has(.st-key-search_results_dialog) h2::before { content: "search"; }
     [role="dialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) h2 {
         padding-top: .5rem; padding-bottom: .5rem; font-size: .75rem; line-height: 1.1;
+    }
+    [role="dialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) [aria-label="Close"] {
+        top: .35rem; right: .65rem; width: 2rem; height: 2rem;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 999px; background: #ffffff22; color: #fff;
     }
     [role="dialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) h2::before {
         font-size: 1rem;
