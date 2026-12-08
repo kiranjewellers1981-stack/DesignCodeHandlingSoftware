@@ -15,7 +15,7 @@ from services.search_service import (apply_feedback_ranking, backfill_deep_embed
 
 def clear_query_photo():
     for key in ("query_photo", "edited_query", "query_results", "query_upload_error",
-                "search_review_state"):
+                "search_review_state", "search_rejected_by_query"):
         st.session_state.pop(key, None)
     st.session_state["query_upload_generation"] = st.session_state.get("query_upload_generation", 0) + 1
 
@@ -116,7 +116,7 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
         else:
             review_mode = algorithm == "Consensus"
             review = st.session_state.setdefault(
-                "search_review_state", {"rejected": [], "accepted": None}
+                "search_review_state", {"rejected": [], "accepted": None, "query_hash": query_hash}
             )
             if review.get("accepted"):
                 st.success(f"Accepted result: {review['accepted']['design_code']}", icon=":material/check_circle:")
@@ -166,6 +166,9 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                                              use_container_width=True, key=f"reject_{result['design_code']}"):
                             record_search_feedback(db, query_hash, result["design_code"], "rejected", algorithm)
                             review["rejected"].append(result["design_code"])
+                            rejected_by_query = st.session_state.setdefault("search_rejected_by_query", {})
+                            rejected_by_query[query_hash] = review["rejected"]
+                            st.toast("Searching for the next best result…", icon=":material/search:")
                             st.rerun()
 
 
@@ -932,7 +935,13 @@ with tab_search, st.container(key="search_workspace"):
                 selected_category, "Consensus" if consensus_mode else algorithm,
                 score_threshold, results, error, hashlib.sha256(edited_query).hexdigest(),
             )
-            st.session_state.pop("search_review_state", None)
+            rejected_by_query = st.session_state.setdefault("search_rejected_by_query", {})
+            query_hash = hashlib.sha256(edited_query).hexdigest()
+            st.session_state["search_review_state"] = {
+                "rejected": list(rejected_by_query.get(query_hash, [])),
+                "accepted": None,
+                "query_hash": query_hash,
+            }
             st.rerun()
 
     if query_photo and (response := st.session_state.pop("query_results", None)) is not None:
