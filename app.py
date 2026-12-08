@@ -806,11 +806,21 @@ st.markdown(
         height: 100dvh !important; max-height: 100dvh !important;
       }
       :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+          [data-testid="stCameraInput"],
+      :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+          [data-testid="stCameraInputWebcamComponent"],
+      :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+          [data-testid="stCameraInputWebcamStyledBox"] {
+        width: 100% !important; height: calc(100dvh - 7rem) !important;
+        min-height: 0 !important; max-height: none !important;
+        display: flex !important; align-items: center; justify-content: center;
+      }
+      :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
           [data-testid="stCameraInput"] :is(video, img) {
-        width: min(88vw, 26rem) !important;
-        height: calc(100dvh - 7rem) !important;
-        max-height: calc(100dvh - 7rem) !important;
+        width: 100% !important; height: 100% !important;
+        max-width: none !important; max-height: none !important;
         aspect-ratio: 3 / 4 !important;
+        object-fit: cover !important;
       }
     }
     </style>
