@@ -41,3 +41,23 @@ def embed(image: np.ndarray, algorithm: str) -> np.ndarray:
             vector = output.last_hidden_state[:, 0, :][0]
     vector = vector.detach().cpu().numpy().astype("float32")
     return vector / max(float(np.linalg.norm(vector)), 1e-12)
+
+
+def embed_with_query_augmentations(image: np.ndarray, algorithm: str) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Embed one query plus temporary lighting/scale variants.
+
+    Variants are created only in memory; the application still stores one
+    reference image and one embedding per design.
+    """
+    base = embed(image, algorithm)
+    if algorithm.upper() != "DINOV2":
+        return base, [base]
+    variants = [image]
+    brighter = cv2.convertScaleAbs(image, alpha=1.08, beta=10)
+    darker = cv2.convertScaleAbs(image, alpha=0.92, beta=-8)
+    height, width = image.shape[:2]
+    if height > 24 and width > 24:
+        margin_y, margin_x = int(height * 0.06), int(width * 0.06)
+        variants.append(image[margin_y:height - margin_y, margin_x:width - margin_x])
+    variants.extend((brighter, darker))
+    return base, [embed(variant, algorithm) for variant in variants[1:]]

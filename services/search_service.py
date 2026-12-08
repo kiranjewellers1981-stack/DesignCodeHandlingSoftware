@@ -10,7 +10,7 @@ import streamlit as st
 from core.feature_extractor import extract
 from core.preprocessing import load_image
 from cloud_storage import require_cloud_config
-from core.deep_features import embed
+from core.deep_features import embed, embed_with_query_augmentations
 
 
 def record_search_feedback(db, query_hash: str, design_code: str, feedback: str, algorithm: str):
@@ -183,12 +183,17 @@ def backfill_deep_embeddings(db) -> int:
 def search(db, data: bytes, category: str | None = None, algorithm: str = "SIFT", limit: int = 5):
     query, _, _ = load_image(data)
     if algorithm.upper() in {"CLIP", "DINOV2"}:
-        query_embedding = embed(query, algorithm)
+        query_embedding, augmented_embeddings = embed_with_query_augmentations(query, algorithm)
         rows = db.execute("SELECT d.design_code,c.name,i.image_path,f.descriptor FROM image_features f JOIN design_images i ON i.id=f.image_id JOIN designs d ON d.id=i.design_id JOIN categories c ON c.id=d.category_id WHERE f.algorithm=? AND d.status='active' AND (CAST(? AS TEXT) IS NULL OR c.name=CAST(? AS TEXT))", (algorithm.upper(), category, category)).fetchall()
         grouped = {}
         for row in rows:
             reference = pickle.loads(row["descriptor"])
-            score = float(np.dot(query_embedding, reference))
+            scores = [float(np.dot(query_embedding, reference))]
+            if algorithm.upper() == "DINOV2":
+                scores.extend(float(np.dot(variant, reference)) for variant in augmented_embeddings)
+            # Keep the original view dominant while allowing temporary
+            # variants to recover from lighting or scale differences.
+            score = 0.7 * scores[0] + 0.3 * max(scores[1:], default=scores[0])
             result = {"design_code": row["design_code"], "category": row["name"], "image_path": row["image_path"], "score": round(max(0.0, min(score, 1.0)) * 100, 2), "valid_matches": 0}
             current = grouped.get(row["design_code"])
             if current is None or result["score"] > current["score"]:
