@@ -529,19 +529,24 @@ st.markdown(
         content: "Use This Image"; font-size: 1.35rem;
     }
     :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog) img {
-        width: min(100%, 24rem); aspect-ratio: 3 / 4; max-height: 60dvh;
+        width: min(100%, 24rem); aspect-ratio: 3 / 4; max-height: 100dvh;
         object-fit: contain; object-position: center; margin-inline: auto; border-radius: .65rem;
     }
     :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog) [data-testid="stCameraInput"] video {
-        width: min(100%, 24rem); aspect-ratio: 3 / 4; max-height: 60dvh;
+        width: min(100%, 24rem); aspect-ratio: 3 / 4; max-height: 100dvh;
         object-fit: cover; object-position: center; margin-inline: auto;
     }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamComponent"] { position: relative; }
     :is(.st-key-query_camera_dialog, .st-key-register_camera_dialog)
         [data-testid="stCameraInputSwitchButton"] {
-        display: block; top: auto; bottom: 1.25rem; right: 12%;
-        color: #1b493d; mix-blend-mode: normal; opacity: 1;
+        display: flex; top: auto; bottom: 1.25rem; right: 12%; z-index: 5;
+        width: 2.75rem; height: 2.75rem; align-items: center; justify-content: center;
+        color: #fff; background: #1b493d; border: 2px solid #fff;
+        border-radius: 999px; box-shadow: 0 2px 8px #0008;
+        mix-blend-mode: normal; opacity: 1;
     }
+    :is(.st-key-query_camera_dialog, .st-key-register_camera_dialog)
+        [data-testid="stCameraInputSwitchButton"] svg { color: #fff; fill: #fff; }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamStyledBox"]:has(video) { position: relative; }
     .st-key-query_camera_dialog [data-testid="stCameraInputWebcamStyledBox"]:has(video)::after {
         content: ""; position: absolute; inset: 10% 9%; pointer-events: none;
