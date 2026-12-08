@@ -529,7 +529,13 @@ st.markdown(
     }
     :is(.st-key-search_results_dialog, .st-key-query_camera_dialog, .st-key-register_camera_dialog) {
         max-height: max(9rem, calc(100dvh - 4rem)); overflow-y: auto; overscroll-behavior: contain;
-        padding: .15rem .3rem .3rem .15rem;
+        padding: .15rem .3rem 0 .15rem;
+    }
+    :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+        [data-testid="stCameraInput"],
+    :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
+        [data-testid="stCameraInputWebcamComponent"] {
+        margin-bottom: 0 !important; padding-bottom: 0 !important;
     }
     .st-key-search_query_summary { background: #f5f7f4; }
     .st-key-search_match_0 { border-color: #86a892; background: #edf4ef; }
@@ -610,7 +616,7 @@ st.markdown(
         width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh;
       }
       :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog) {
-        max-height: calc(100dvh - 1rem); padding: 0 .15rem .15rem;
+        max-height: calc(100dvh - 1rem); padding: 0 .15rem 0;
       }
       :is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)
           [data-testid="stCameraInput"] :is(video, img) {
