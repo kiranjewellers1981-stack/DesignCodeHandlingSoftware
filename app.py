@@ -55,7 +55,8 @@ def camera_capture(namespace, label):
     captured_key = f"{namespace}_capture_bytes"
     if (captured := st.session_state.get(captured_key)) is not None:
         return captured
-    generation = st.session_state[f"{namespace}_camera_generation"]
+    generation_key = f"{namespace}_camera_generation"
+    generation = st.session_state.setdefault(generation_key, 0)
     capture = st.camera_input(
         label, label_visibility="collapsed", key=f"{namespace}_capture_{generation}",
     )
@@ -998,7 +999,6 @@ with tab_search, st.container(key="search_workspace"):
                 )
                 if camera_col.button("Camera", icon=":material/photo_camera:",
                                      use_container_width=True, key="open_query_camera"):
-                    reset_camera("query")
                     query_camera_dialog()
                 if error := st.session_state.get("query_upload_error"):
                     st.error(error)
