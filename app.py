@@ -209,7 +209,7 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                                            key=f"accept_{result['design_code']}"):
                             record_search_feedback(db, query_hash, result["design_code"], "accepted", algorithm)
                             review["accepted"] = result
-                            st.rerun()
+                            st.rerun(scope="fragment")
                         if dislike_col.button(" ", icon=":material/thumb_down:",
                                               help="Reject this result and find the next one",
                                               use_container_width=True, key=f"reject_{result['design_code']}"):
@@ -218,7 +218,7 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                             rejected_by_query = st.session_state.setdefault("search_rejected_by_query", {})
                             rejected_by_query[query_hash] = review["rejected"]
                             st.toast("Searching for the next best result…", icon=":material/search:")
-                            st.rerun()
+                            st.rerun(scope="fragment")
                         if rescan_col.button(" ", icon=":material/refresh:",
                                              help="Rescan without this result", use_container_width=True,
                                              key=f"rescan_{result['design_code']}"):
@@ -236,7 +236,7 @@ def search_results_dialog(photo, filename, category, algorithm, threshold, resul
                                 )
                             st.session_state["active_search_results"] = refreshed
                             st.session_state["search_review_state"]["rejected"].append(result["design_code"])
-                            st.rerun()
+                            st.rerun(scope="fragment")
 
 
 def clear_registration_file():
@@ -491,6 +491,12 @@ st.markdown(
     .rescan-progress { color: #1b493d; font-weight: 650; padding: .5rem 0; }
     .rescan-progress span { display: inline-block; animation: rescan-spin .8s linear infinite; font-family: "Material Symbols Rounded"; vertical-align: -2px; }
     @keyframes rescan-spin { to { transform: rotate(360deg); } }
+    .st-key-search_match_current [data-testid="stHorizontalBlock"]:has(button) {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem;
+    }
+    .st-key-search_match_current [data-testid="stHorizontalBlock"]:has(button) [data-testid="stButton"] button {
+        width: 100%; min-height: 2.75rem; height: 2.75rem; padding: 0;
+    }
     [data-testid="stDialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog, .st-key-search_results_dialog)) {
         padding-block: 0; align-items: center; background: #14221c99;
     }
