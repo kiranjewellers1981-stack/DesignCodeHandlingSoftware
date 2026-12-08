@@ -62,7 +62,6 @@ def camera_capture(namespace, label):
     if capture is not None:
         st.session_state[captured_key] = capture.getvalue()
         st.rerun(scope="fragment")
-    st.caption("Allow camera access. Back camera is used for product capture. If the camera is unavailable, use Upload.")
     return None
 
 
@@ -514,8 +513,11 @@ st.markdown(
         display: inline-block; vertical-align: middle; margin-right: .55rem;
     }
     [role="dialog"]:has(.st-key-search_results_dialog) h2::before { content: "search"; }
-    :is(.st-key-search_results_dialog, .st-key-query_camera_dialog) {
-        max-height: max(9rem, calc(90dvh - 7rem)); overflow-y: auto; overscroll-behavior: contain;
+    [role="dialog"]:has(:is(.st-key-register_camera_dialog, .st-key-query_camera_dialog)) h2 {
+        padding-top: .65rem; padding-bottom: .65rem;
+    }
+    :is(.st-key-search_results_dialog, .st-key-query_camera_dialog, .st-key-register_camera_dialog) {
+        max-height: max(9rem, calc(100dvh - 4rem)); overflow-y: auto; overscroll-behavior: contain;
         padding: .15rem .3rem .3rem .15rem;
     }
     .st-key-search_query_summary { background: #f5f7f4; }
@@ -574,7 +576,8 @@ st.markdown(
     }
     .st-key-register_camera_details { background: #f0f5ef; }
     [data-testid="stCameraInput"] :is(video, img) {
-        width: 100%; max-height: max(8rem, calc(100dvh - 13rem)); object-fit: contain;
+        width: min(100%, 24rem); aspect-ratio: 3 / 4;
+        max-height: 100dvh; object-fit: contain; object-position: center;
     }
     [data-testid="stImage"] img, [role="dialog"] iframe { max-width: 100%; }
     @media (max-width: 1100px) {
